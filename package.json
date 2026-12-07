@@ -38,6 +38,6 @@
     "parse5": "^8.1.1",
     "typescript": "^5.4.5",
     "vitest": "^5.1.0",
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.171.0"
   }
 }
