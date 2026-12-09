@@ -109,5 +109,69 @@ class ReviewCheckTests(unittest.TestCase):
         self.assertIn("ab" * 32, sheet)
 
 
+
+ROUTE_V4_HEADER = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n"
+LO_UNREACHABLE_V6 = "00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200       lo\n"
+
+
+class AgentBoxTests(unittest.TestCase):
+    def test_default_route_is_found(self) -> None:
+        default = ROUTE_V4_HEADER + "eth0\t00000000\t010011AC\t0003\t0\t0\t0\t00000000\t0\t0\t0\n"
+        self.assertTrue(lock.has_default_route(default, ""))
+
+    def test_private_network_only_has_no_route_out(self) -> None:
+        private = ROUTE_V4_HEADER + "eth0\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
+        self.assertFalse(lock.has_default_route(private, LO_UNREACHABLE_V6))
+        self.assertFalse(lock.has_default_route("", ""))
+
+    def test_ipv6_default_route_is_found(self) -> None:
+        v6 = LO_UNREACHABLE_V6.replace("lo", "eth0")
+        self.assertTrue(lock.has_default_route(ROUTE_V4_HEADER, v6))
+
+    def test_credentials_in_the_box_are_found(self) -> None:
+        self.assertEqual(lock.credentials_in({"ANTHROPIC_API_KEY": lock.PLACEHOLDER_KEY}), [])
+        self.assertEqual(lock.credentials_in({}), [])
+        self.assertEqual(
+            lock.credentials_in({"ANTHROPIC_API_KEY": "real", "CLAUDE_CODE_OAUTH_TOKEN": "t"}),
+            ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
+        )
+
+    def test_agent_command_keeps_the_agent_narrow(self) -> None:
+        command = lock.agent_command(12)
+        self.assertIn("--bare", command)
+        self.assertEqual(command[command.index("--permission-mode") + 1], "dontAsk")
+        self.assertEqual(command[command.index("--max-turns") + 1], "12")
+        self.assertIn("Bash(python3 *)", command)
+        self.assertNotIn("Bash", command[command.index("--allowedTools") + 1:command.index("--disallowedTools")])
+        self.assertNotIn("--dangerously-skip-permissions", command)
+        self.assertNotIn("bypassPermissions", command)
+
+    def test_parse_max_turns(self) -> None:
+        self.assertEqual(lock.parse_max_turns([]), lock.DEFAULT_MAX_TURNS)
+        self.assertEqual(lock.parse_max_turns(["--max-turns", "5"]), 5)
+        for bad in (["--max-turns"], ["--max-turns", "0"], ["--max-turns", "999"], ["--turns", "5"], ["--max-turns", "-1"]):
+            with self.subTest(args=bad), self.assertRaises(ValueError):
+                lock.parse_max_turns(bad)
+
+    def test_snapshot_copies_plain_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_script(root / "candidates")
+            copy = lock.snapshot_candidate("demo", candidates=root / "candidates", work=root / "work")
+            self.assertEqual(copy, root / "work" / "candidates" / "demo")
+            self.assertEqual((copy / "demo.py").read_text(), "print('hi')\n")
+
+    def test_snapshot_refuses_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script_dir = make_script(root / "candidates")
+            (script_dir / "fixtures" / "passwd").symlink_to("/etc/passwd")
+            with self.assertRaisesRegex(ValueError, "links"):
+                lock.snapshot_candidate("demo", candidates=root / "candidates", work=root / "work")
+
+    def test_snapshot_refuses_bad_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            lock.snapshot_candidate("../etc", candidates=Path(tmp), work=Path(tmp))
+
 if __name__ == "__main__":
     unittest.main()

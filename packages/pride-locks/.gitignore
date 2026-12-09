@@ -7,3 +7,18 @@ outbox/*
 # Python bytecode from local test runs
 __pycache__/
 *.pyc
+
+# Agent mode: review sheets, the gatekeeper's journal and your key stay local.
+task/*
+drafts/*
+reviews/*
+journal/*
+secrets/*
+!task/.gitkeep
+!drafts/.gitkeep
+!reviews/.gitkeep
+!journal/.gitkeep
+!secrets/.gitkeep
+
+# Scratch files from tests/agent-invariants.sh
+tests/.agent-test/

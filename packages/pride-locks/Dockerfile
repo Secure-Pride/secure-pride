@@ -4,8 +4,15 @@
 # Builds on mazze93/secure-container-template (same base, same uid 10001).
 # The base is pinned by digest so the same source gives the same image;
 # Dependabot (docker ecosystem) proposes digest bumps as PRs.
+#
+# Stages (compose.yaml picks one with `target`):
+#   lock        the locked box for scripts (the default, built last)
+#   gatekeeper  holds the model key; the agent's one way out
+#   agent       the lock plus Claude Code, pinned and checked. Build it on
+#               your own machine only: never push it to a public registry,
+#               because the Claude Code binary is not ours to redistribute.
 
-FROM python:3.15-slim@sha256:41ffdbb4535cfbbf0217721cee1e491b961b3e72f2bd53b5504317a11f3ad381
+FROM python:3.15-slim@sha256:41ffdbb4535cfbbf0217721cee1e491b961b3e72f2bd53b5504317a11f3ad381 AS base
 
 LABEL org.opencontainers.image.title="pride-locks" \
       org.opencontainers.image.description="A locked box where one job runs with no network and leaves reviewed, reusable scripts." \
@@ -23,9 +30,28 @@ RUN python -m pip uninstall --yes --quiet pip \
  && rm -rf /usr/local/lib/python3.15/ensurepip /usr/local/bin/pip* /usr/local/bin/idle* \
  && ! python -c "import importlib.util as u, sys; sys.exit(0 if (u.find_spec('pip') or u.find_spec('setuptools')) else 1)"
 
+# ── Fetch Claude Code (build-time only; nothing from here but the binary) ────
+FROM base AS fetch-claude
+ARG TARGETARCH
+COPY --chmod=0644 agent/claude-pin.json agent/fetch_claude.py /fetch/
+RUN python -I /fetch/fetch_claude.py --pin /fetch/claude-pin.json --arch "${TARGETARCH:?BuildKit sets TARGETARCH}" --out /fetch/claude
+
+# ── Gatekeeper ──────────────────────────────────────────────────────────────
+FROM base AS gatekeeper
+RUN groupadd --gid 10002 gate \
+ && useradd --uid 10002 --gid 10002 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin gate \
+ && mkdir -p /journal && chown gate:gate /journal
+COPY --chmod=0644 gatekeeper/gatekeeper.py gatekeeper/kintsugi.py gatekeeper/policy.toml gatekeeper/LICENSE-kintsugi /opt/pride-locks/gatekeeper/
+RUN chmod 0755 /opt/pride-locks /opt/pride-locks/gatekeeper
+USER 10002:10002
+EXPOSE 8080
+ENTRYPOINT ["python", "-I", "/opt/pride-locks/gatekeeper/gatekeeper.py"]
+
+# ── The box (shared by lock and agent) ──────────────────────────────────────
+FROM base AS box
 RUN groupadd --gid 10001 lock \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /work --shell /usr/sbin/nologin lock \
- && mkdir -p /inbox /outbox /work \
+ && mkdir -p /inbox /outbox /work /candidates \
  && chown lock:lock /outbox /work
 
 # Code and the script library are owned by root and read-only to the lock user.
@@ -38,3 +64,17 @@ WORKDIR /work
 
 ENTRYPOINT ["python", "-I", "/opt/pride-locks/lock/run.py"]
 CMD ["check-box"]
+
+# ── Agent: the box plus Claude Code ─────────────────────────────────────────
+FROM box AS agent
+COPY --from=fetch-claude --chmod=0755 /fetch/claude /opt/pride-locks/bin/claude
+COPY --chmod=0644 agent/instructions.md /opt/pride-locks/agent/instructions.md
+# COPY --chmod also sets the mode of the folders it creates, which would leave
+# /opt/pride-locks/agent unreadable (0644, no search bit) to the lock user.
+USER root
+RUN chmod 0755 /opt/pride-locks/agent /opt/pride-locks/bin
+USER 10001:10001
+CMD ["agent"]
+
+# ── Lock: the default target ────────────────────────────────────────────────
+FROM box AS lock

@@ -1,7 +1,9 @@
 name: pride-locks
 
-# Builds the pride-locks image and proves the lock holds. Never pushes an
-# image: publishing waits for a release decision (see DECISION-018).
+# Builds the pride-locks images and proves the lock, the gatekeeper and the
+# agent's box hold. Never pushes an image: publishing waits for a release
+# decision (DECISION-018), and the agent image is never published at all
+# (DECISION-019). No real model key is used anywhere in CI.
 on:
   pull_request:
     paths:
@@ -31,12 +33,12 @@ jobs:
   lock:
     name: Tests, box invariants and image scan
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Controller tests (host)
+      - name: Controller, gatekeeper and kintsugi tests (host)
         run: python3 -I -m unittest discover -s tests -t tests -v
 
       - name: phish-check tests (host)
@@ -44,18 +46,30 @@ jobs:
         run: PYTHONDONTWRITEBYTECODE=1 python3 -I -m unittest discover -s . -t . -p 'test_*.py' -v
 
       - name: Shell lint
-        run: shellcheck tests/box-invariants.sh
+        run: shellcheck tests/box-invariants.sh tests/agent-invariants.sh
 
-      - name: Build image
-        run: docker compose build
+      - name: Build images (lock, gatekeeper, agent)
+        run: docker compose --profile agent build
 
       - name: Box invariants (locked passes, unlocked refuses, review passes)
         run: tests/box-invariants.sh
+
+      - name: Agent invariants (stand-in model, test key; no way out but the gatekeeper)
+        run: tests/agent-invariants.sh
 
       - name: Trivy vulnerability scan (blocking)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: pride-locks:local
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
+
+      - name: Trivy vulnerability scan of the gatekeeper (blocking)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: pride-locks-gatekeeper:local
           format: table
           severity: CRITICAL,HIGH
           exit-code: '1'

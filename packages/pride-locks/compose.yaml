@@ -1,28 +1,106 @@
 # pride-locks: one compose file, one job at a time. See README.md.
 #
+# Scripts (no network at all):
 #   docker compose run --rm lock check-box
 #   docker compose run --rm lock run phish-check
 #   docker compose run --rm lock review phish-check
 #
-# Every line under "lock" is part of the lock. Removing one weakens it, and
-# the lock refuses to run a job when its own checks fail.
+# Agent mode (Claude Code in the box; only the gatekeeper can reach the model):
+#   docker compose --profile agent build
+#   docker compose --profile agent run --rm agent
+#   docker compose run --rm review review-new NAME   (reads drafts/scripts/NAME)
+#   docker compose --profile agent down
+#
+# Every hardening line is part of the lock. Removing one weakens it, and the
+# lock refuses to run a job when its own checks fail.
+
+x-hardened: &hardened
+  # On Linux, set these to your own user and group ids (see README.md) so the
+  # files the jobs write belong to you. Never 0: the lock refuses root.
+  user: "${PRIDE_LOCKS_UID:-10001}:${PRIDE_LOCKS_GID:-10001}"
+  read_only: true               # system files can't be changed
+  cap_drop: [ALL]               # no extra Linux powers
+  security_opt:
+    - no-new-privileges:true    # can't gain powers later
+  pids_limit: 128
+  mem_limit: 512m
+  cpus: 1.0
+
 services:
+  # The locked box for library scripts.
   lock:
+    <<: *hardened
     image: ${PRIDE_LOCKS_IMAGE:-pride-locks:local}
-    build: .
-    # On Linux, set these to your own user and group ids (see README.md) so
-    # the files in ./outbox belong to you. Never 0: the lock refuses root.
-    user: "${PRIDE_LOCKS_UID:-10001}:${PRIDE_LOCKS_GID:-10001}"
-    network_mode: none            # no network at all, not even DNS
-    read_only: true               # system files can't be changed
-    cap_drop: [ALL]               # no extra Linux powers
-    security_opt:
-      - no-new-privileges:true    # can't gain powers later
-    pids_limit: 128
-    mem_limit: 512m
-    cpus: 1.0
+    build: { context: ., target: lock }
+    network_mode: none          # no network at all, not even DNS
     tmpfs:
       - /work:size=64m,mode=1777  # scratch space, wiped when the job ends
     volumes:
       - ./inbox:/inbox:ro         # what the job reads; it can't change it
       - ./outbox:/outbox          # the only place the job's results survive
+
+  # Reviews a script the agent wrote. It can't see your inbox, and it can't
+  # change the script it is reviewing.
+  review:
+    <<: *hardened
+    image: ${PRIDE_LOCKS_IMAGE:-pride-locks:local}
+    build: { context: ., target: lock }
+    network_mode: none
+    tmpfs:
+      - /work:size=64m,mode=1777
+      - /inbox:ro,size=1k         # empty on purpose
+    volumes:
+      - ./drafts/scripts:/candidates:ro  # what the agent made
+      - ./reviews:/outbox                # review sheets land here
+
+  # Holds the model key. The agent's one way out, and only to the model.
+  gatekeeper:
+    <<: *hardened
+    profiles: [agent]
+    image: ${PRIDE_LOCKS_GATEKEEPER_IMAGE:-pride-locks-gatekeeper:local}
+    build: { context: ., target: gatekeeper }
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: 0.5
+    networks: [inner, outer]
+    secrets: [model_api_key]
+    volumes:
+      - ./journal:/journal        # every request and every break, for you to read
+    healthcheck:
+      test: ["CMD", "python", "-I", "-c", "import sys, urllib.request as u; sys.exit(0 if u.urlopen('http://127.0.0.1:8080/_health', timeout=2).status == 200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 3s
+
+  # Claude Code inside the box. No route out; it reaches the model only
+  # through the gatekeeper, and never sees your key. It sees task/ (what you
+  # chose to give it) and drafts/ (what it makes), and nothing else of yours:
+  # not inbox/, not outbox/. Anything in task/ may be sent to the AI provider.
+  agent:
+    <<: *hardened
+    profiles: [agent]
+    image: ${PRIDE_LOCKS_AGENT_IMAGE:-pride-locks-agent:local}
+    build: { context: ., target: agent }
+    pids_limit: 256
+    mem_limit: 2g
+    cpus: 2.0
+    networks: [inner]
+    tmpfs:
+      - /work:size=512m,mode=1777
+      - /tmp:size=256m,mode=1777
+    volumes:
+      - ./task:/task:ro           # TASK.md, plus any made-up samples you add
+      - ./drafts:/outbox          # draft scripts and the agent's answer
+    depends_on:
+      gatekeeper:
+        condition: service_healthy
+
+networks:
+  inner:
+    internal: true              # no route to the internet
+  outer: {}
+
+secrets:
+  model_api_key:
+    file: ./secrets/model_api_key  # one line, your key; never committed
