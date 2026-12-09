@@ -3,3 +3,7 @@ inbox/*
 outbox/*
 !inbox/.gitkeep
 !outbox/.gitkeep
+
+# Python bytecode from local test runs
+__pycache__/
+*.pyc
