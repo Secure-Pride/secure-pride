@@ -166,6 +166,8 @@ def network_checks(mode: str) -> list[Check]:
               else f"found: {', '.join(leaked + (['/run/secrets'] if secrets_mounted else []))}"),
         Check("gatekeeper answers", answers, detail),
         Check("agent installed", CLAUDE.is_file() and os.access(CLAUDE, os.X_OK), str(CLAUDE)),
+        Check("agent rules readable", AGENT_RULES.is_file() and os.access(AGENT_RULES, os.R_OK),
+              str(AGENT_RULES)),
     ]
 
 

@@ -69,6 +69,11 @@ CMD ["check-box"]
 FROM box AS agent
 COPY --from=fetch-claude --chmod=0755 /fetch/claude /opt/pride-locks/bin/claude
 COPY --chmod=0644 agent/instructions.md /opt/pride-locks/agent/instructions.md
+# COPY --chmod also sets the mode of the folders it creates, which would leave
+# /opt/pride-locks/agent unreadable (0644, no search bit) to the lock user.
+USER root
+RUN chmod 0755 /opt/pride-locks/agent /opt/pride-locks/bin
+USER 10001:10001
 CMD ["agent"]
 
 # ── Lock: the default target ────────────────────────────────────────────────
