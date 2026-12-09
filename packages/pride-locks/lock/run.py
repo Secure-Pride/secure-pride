@@ -271,7 +271,7 @@ def child_env() -> dict[str, str]:
     return {
         "PATH": "/usr/local/bin:/usr/bin:/bin",
         "LANG": "C.UTF-8",
-        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",  # ignored under -I; children also get -B
         "PYTHONHASHSEED": "0",
         "TMPDIR": str(tmp),
         "HOME": str(tmp),
@@ -280,7 +280,7 @@ def child_env() -> dict[str, str]:
 
 def run_script(script_dir: Path, manifest: dict, inbox: Path, outbox: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-I", str(script_dir / manifest["entry"]), "--inbox", str(inbox), "--outbox", str(outbox)],
+        [sys.executable, "-I", "-B", str(script_dir / manifest["entry"]), "--inbox", str(inbox), "--outbox", str(outbox)],
         env=child_env(), capture_output=True, text=True, timeout=CHILD_TIMEOUT_SECONDS, check=False,
     )
 
@@ -390,11 +390,14 @@ def review_sheet(manifest: dict, checks: list[Check], hashes: list[tuple[str, st
 
 def review(script_dir: Path, sheet_dir: Path = OUTBOX / "review") -> int:
     manifest = load_manifest(script_dir)
+    # Fingerprint before anything runs, so the sign-off names the bytes reviewed
+    # and not files the review itself left behind.
+    hashes = file_hashes(script_dir)
     files = python_files(script_dir)
     checks = [syntax_check(files), network_import_check(files), secret_scan(script_dir)]
 
     tests = subprocess.run(
-        [sys.executable, "-I", "-m", "unittest", "discover", "-s", str(script_dir), "-t", str(script_dir), "-p", manifest["tests"]],
+        [sys.executable, "-I", "-B", "-m", "unittest", "discover", "-s", str(script_dir), "-t", str(script_dir), "-p", manifest["tests"]],
         env=child_env(), cwd=WORK, capture_output=True, text=True, timeout=CHILD_TIMEOUT_SECONDS, check=False,
     )
     summary = (tests.stderr.strip().splitlines() or ["no output"])[-1]
@@ -409,7 +412,6 @@ def review(script_dir: Path, sheet_dir: Path = OUTBOX / "review") -> int:
         checks.append(Check("same output twice", False, f"the script exited with {runs[0].returncode}/{runs[1].returncode}"))
 
     sheet_dir.mkdir(parents=True, exist_ok=True)
-    hashes = file_hashes(script_dir)
     sheet = sheet_dir / f"{manifest['name']}.md"
     sheet.write_text(review_sheet(manifest, checks, hashes), encoding="utf-8")
     print_checks(f"Review of {manifest['name']} {manifest['version']}:", checks)

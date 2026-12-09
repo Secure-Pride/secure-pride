@@ -103,6 +103,26 @@ class ReviewCheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertFalse(lock.same_output_twice(Path(tmp), Path(tmp)).passed)
 
+    def test_review_fingerprints_the_files_before_running_them(self) -> None:
+        """Regression: the review once hashed after running the tests, so the
+        bytecode Python left behind changed the fingerprint and a fresh copy
+        of the same script could never match its own sign-off."""
+        import shutil
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pristine = tmp_path / "pristine" / "phish-check"
+            shutil.copytree(PACKAGE / "scripts" / "phish-check", pristine,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            reviewed = tmp_path / "work" / "phish-check"
+            shutil.copytree(pristine, reviewed)
+            with mock.patch.object(lock, "WORK", tmp_path / "work"):
+                self.assertEqual(lock.review(reviewed, tmp_path / "out"), 0)
+            statement = json.loads((tmp_path / "out" / "phish-check.sign-off.json").read_text())
+            pristine_digest = lock.signoff.tree_digest(lock.file_hashes(pristine))
+            self.assertEqual(statement["tree_sha256"], pristine_digest)
+            self.assertFalse(list(reviewed.rglob("__pycache__")), "the review left bytecode behind")
+
     def test_review_sheet_says_a_person_decides(self) -> None:
         sheet = lock.review_sheet(GOOD_MANIFEST, [lock.Check("x", True, "ok")], [("demo.py", "ab" * 32)])
         self.assertIn("A person still decides", sheet)
