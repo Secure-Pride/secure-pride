@@ -56,8 +56,10 @@ allowed_paths = ["/v1/messages"]
 
 [limits]
 max_requests = 3
-max_request_bytes = 4096
-max_total_request_bytes = 100000
+# Room for a real Claude Code request (step 6 sends about 7 KB); step 5 only
+# needs the request count limit.
+max_request_bytes = 1000000
+max_total_request_bytes = 10000000
 upstream_timeout_seconds = 10
 POLICY
   find . -maxdepth 1 -type f -exec chmod 0644 {} +
