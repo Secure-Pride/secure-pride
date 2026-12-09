@@ -16,6 +16,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONHASHSEED=0
 
+# The lock runs standard-library Python only, so the package installer and
+# its bundled copies go: less code in the box, nothing to patch (Trivy flagged
+# a setuptools copy vendored with pip in the base image).
+RUN python -m pip uninstall --yes --quiet pip \
+ && rm -rf /usr/local/lib/python3.15/ensurepip /usr/local/bin/pip* /usr/local/bin/idle* \
+ && ! python -c "import importlib.util as u, sys; sys.exit(0 if (u.find_spec('pip') or u.find_spec('setuptools')) else 1)"
+
 RUN groupadd --gid 10001 lock \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /work --shell /usr/sbin/nologin lock \
  && mkdir -p /inbox /outbox /work \
