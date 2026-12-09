@@ -1,0 +1,33 @@
+# Test-only additions for tests/agent-invariants.sh: a stand-in model service
+# with a throwaway certificate, a test policy and a test key. Never use this
+# file with a real key.
+services:
+  fake-model:
+    profiles: [agent]
+    image: ${PRIDE_LOCKS_IMAGE:-pride-locks:local}
+    entrypoint: ["python", "-I", "/test/fake_model.py"]
+    user: "${PRIDE_LOCKS_UID:-10001}:${PRIDE_LOCKS_GID:-10001}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    networks: [outer]
+    volumes:
+      - ./tests/.agent-test:/test:ro
+
+  gatekeeper:
+    environment:
+      PRIDE_LOCKS_POLICY: /test/policy.toml
+      SSL_CERT_FILE: /test/ca.pem
+    volumes:
+      - ./tests/.agent-test:/test:ro
+      - ./tests/.agent-test/journal:/journal
+    depends_on: [fake-model]
+
+  agent:
+    volumes:                      # test folders, so a test never touches yours
+      - ./tests/.agent-test/task:/task:ro
+      - ./tests/.agent-test/drafts:/outbox
+
+secrets:
+  model_api_key:
+    file: ./tests/.agent-test/model_api_key

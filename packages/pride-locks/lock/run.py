@@ -1,25 +1,38 @@
-"""pride-locks controller: checks the box is locked, runs a script, reviews one.
+"""pride-locks controller: checks the box is locked, runs a script, reviews one,
+or runs the agent.
 
 Commands (run inside the container):
     check-box          Check the box is locked down. Exit 1 if not.
+    check-agent-box    Check the agent's box: locked, no route out, no model key
+                       inside, gatekeeper answering, /task read-only. Exit 1 if not.
     list               List the scripts in this lock's library.
     run SCRIPT         Check the box, then run SCRIPT on /inbox into /outbox/SCRIPT.
     review SCRIPT      Check the box, then review SCRIPT: tests, code checks,
                        secret scan, same-output-twice check. Writes a review
                        sheet to /outbox/review/SCRIPT.md. Exit 1 if any check fails.
+    agent [--max-turns N]
+                       Check the agent's box, then have Claude Code do the job in
+                       /task/TASK.md, writing one script to /outbox/scripts/.
+                       The agent's box mounts task/ and drafts/ only: it never
+                       sees your inbox or the lock's outbox.
+    review-new NAME    Check the box, copy /candidates/NAME into scratch space,
+                       and review that copy. The sheet goes to /outbox/NAME.md.
 
-Fails closed: `run` and `review` refuse to start if any box check fails.
-Standard library only. Side effects: writes under /outbox and /work only;
-starts the script and its tests as child processes with a minimal environment.
+Fails closed: every command but check-box, check-agent-box and list refuses to
+start if any box check fails. Standard library only. Side effects: writes under
+/outbox and /work only; starts scripts, their tests and the agent as child
+processes with a minimal environment.
 """
 
 from __future__ import annotations
 
 import ast
 import hashlib
+import http.client
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -29,6 +42,23 @@ LIBRARY = Path("/opt/pride-locks/scripts")
 INBOX = Path("/inbox")
 OUTBOX = Path("/outbox")
 WORK = Path("/work")
+CANDIDATES = Path("/candidates")
+CLAUDE = Path("/opt/pride-locks/bin/claude")
+AGENT_RULES = Path("/opt/pride-locks/agent/instructions.md")
+TASK_DIR = Path("/task")
+TASK_FILE = TASK_DIR / "TASK.md"
+MAX_TASK_BYTES = 64 * 1024
+AGENT_TIMEOUT_SECONDS = 1800
+DEFAULT_MAX_TURNS = 40
+MAX_TURNS_CEILING = 200
+GATEKEEPER_HOST, GATEKEEPER_PORT = "gatekeeper", 8080
+# The agent sends this; the gatekeeper swaps in the real key. Not a secret.
+PLACEHOLDER_KEY = "pride-locks-placeholder-not-a-real-key"
+MODEL_CREDENTIAL_VARS = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN")
+AGENT_PROMPT = (
+    "Your task is in /task/TASK.md. Read it, then build what it asks as one "
+    "reusable script, following your pride-locks rules."
+)
 
 ST_RDONLY = 1  # os.ST_RDONLY; spelled out so the meaning is visible here.
 CHILD_TIMEOUT_SECONDS = 300
@@ -82,18 +112,78 @@ def _is_read_only(path: Path) -> bool:
     return bool(os.statvfs(path).f_flag & ST_RDONLY)
 
 
-def box_checks() -> list[Check]:
-    status = _proc_status()
+def has_default_route(route_v4: str, route_v6: str) -> bool:
+    """True if either routing table has a way out. Pure: takes the file texts.
+
+    IPv4 (/proc/net/route): destination and mask both 00000000.
+    IPv6 (/proc/net/ipv6_route): ::/0 on any device but lo (Linux keeps an
+    "unreachable" ::/0 on lo, which goes nowhere).
+    """
+    for line in route_v4.splitlines()[1:]:
+        fields = line.split()
+        if len(fields) > 7 and fields[1] == "00000000" and fields[7] == "00000000":
+            return True
+    for line in route_v6.splitlines():
+        fields = line.split()
+        if len(fields) >= 10 and fields[0] == "0" * 32 and fields[1] == "00" and fields[9] != "lo":
+            return True
+    return False
+
+
+def _read_or_empty(path: Path) -> str:
+    return path.read_text() if path.is_file() else ""
+
+
+def credentials_in(environ: dict[str, str]) -> list[str]:
+    """Names of model credential variables holding anything but the placeholder. Pure."""
+    return [name for name in MODEL_CREDENTIAL_VARS if environ.get(name) not in (None, "", PLACEHOLDER_KEY)]
+
+
+def _gatekeeper_answers() -> tuple[bool, str]:
+    connection = http.client.HTTPConnection(GATEKEEPER_HOST, GATEKEEPER_PORT, timeout=3)
+    try:
+        connection.request("GET", "/_health")
+        status = connection.getresponse().status
+    except OSError as error:
+        return False, f"no answer ({type(error).__name__})"
+    finally:
+        connection.close()
+    return status == 200, f"health check returned {status}"
+
+
+def network_checks(mode: str) -> list[Check]:
     interfaces = _network_interfaces()
+    if mode == "lock":
+        return [Check("no network", interfaces == ["lo"], f"network interfaces: {', '.join(interfaces) or 'none'}")]
+    route_out = has_default_route(_read_or_empty(Path("/proc/net/route")), _read_or_empty(Path("/proc/net/ipv6_route")))
+    leaked = credentials_in(dict(os.environ))
+    secrets_mounted = Path("/run/secrets").exists()
+    answers, detail = _gatekeeper_answers()
+    return [
+        Check("no route out", not route_out, "no default route" if not route_out else "a default route exists"),
+        Check("no model key in the box", not leaked and not secrets_mounted,
+              "only the gatekeeper holds it" if not (leaked or secrets_mounted)
+              else f"found: {', '.join(leaked + (['/run/secrets'] if secrets_mounted else []))}"),
+        Check("gatekeeper answers", answers, detail),
+        Check("agent installed", CLAUDE.is_file() and os.access(CLAUDE, os.X_OK), str(CLAUDE)),
+    ]
+
+
+def box_checks(mode: str = "lock", extra_read_only: tuple[Path, ...] = ()) -> list[Check]:
+    """mode "lock": no network at all. mode "agent": a private network whose
+    only neighbour is the gatekeeper. Both: same user, powers and mounts rules."""
+    status = _proc_status()
     checks = [
         Check("not root", os.getuid() != 0 and os.geteuid() != 0, f"running as user {os.geteuid()}"),
         Check("no extra powers", int(status.get("CapEff", "1"), 16) == 0, f"effective capabilities {status.get('CapEff', 'unknown')}"),
         Check("can't gain powers", status.get("NoNewPrivs") == "1", f"no-new-privileges is {status.get('NoNewPrivs', 'unknown')}"),
         Check("system call filter on", status.get("Seccomp") == "2", f"seccomp mode {status.get('Seccomp', 'unknown')}"),
-        Check("no network", interfaces == ["lo"], f"network interfaces: {', '.join(interfaces) or 'none'}"),
+        *network_checks(mode),
         Check("system files read-only", _is_read_only(Path("/")), "root filesystem"),
     ]
-    for path, want_read_only in ((INBOX, True), (OUTBOX, False), (WORK, False)):
+    reads_from = TASK_DIR if mode == "agent" else INBOX
+    mounts = [(reads_from, True), (OUTBOX, False), (WORK, False)] + [(p, True) for p in extra_read_only]
+    for path, want_read_only in mounts:
         if not path.is_dir():
             checks.append(Check(f"{path} mounted", False, f"{path} is missing"))
             continue
@@ -112,8 +202,8 @@ def print_checks(title: str, checks: list[Check]) -> None:
         print(f"  [{'PASS' if check.passed else 'FAIL'}] {check.name}: {check.detail}")
 
 
-def require_locked_box() -> bool:
-    checks = box_checks()
+def require_locked_box(mode: str = "lock", extra_read_only: tuple[Path, ...] = ()) -> bool:
+    checks = box_checks(mode, extra_read_only)
     if all(c.passed for c in checks):
         return True
     print_checks("The box is not locked down, so nothing will run:", [c for c in checks if not c.passed])
@@ -279,7 +369,7 @@ def review_sheet(manifest: dict, checks: list[Check], hashes: list[tuple[str, st
     return "\n".join(lines) + "\n"
 
 
-def review(script_dir: Path) -> int:
+def review(script_dir: Path, sheet_dir: Path = OUTBOX / "review") -> int:
     manifest = load_manifest(script_dir)
     files = python_files(script_dir)
     checks = [syntax_check(files), network_import_check(files), secret_scan(script_dir)]
@@ -299,7 +389,6 @@ def review(script_dir: Path) -> int:
     else:
         checks.append(Check("same output twice", False, f"the script exited with {runs[0].returncode}/{runs[1].returncode}"))
 
-    sheet_dir = OUTBOX / "review"
     sheet_dir.mkdir(parents=True, exist_ok=True)
     sheet = sheet_dir / f"{manifest['name']}.md"
     sheet.write_text(review_sheet(manifest, checks, file_hashes(script_dir)), encoding="utf-8")
@@ -308,8 +397,117 @@ def review(script_dir: Path) -> int:
     return 0 if all(c.passed for c in checks) else 1
 
 
+# ── Agent ───────────────────────────────────────────────────────────────────
+def agent_command(max_turns: int) -> list[str]:
+    """The Claude Code command line. Pure, so the host tests can read it.
+
+    --bare skips hooks, plugins, MCP servers and CLAUDE.md discovery; --tools
+    and --allowedTools give file tools plus python3 only; dontAsk refuses
+    anything else instead of asking; no session is saved.
+    """
+    return [
+        str(CLAUDE), "-p", AGENT_PROMPT,
+        "--bare",
+        "--tools", "Read,Write,Edit,Glob,Grep,Bash",
+        "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep", "Bash(python3 *)",
+        "--disallowedTools", "mcp__*", "WebFetch", "WebSearch",
+        "--permission-mode", "dontAsk",
+        "--add-dir", str(TASK_DIR), str(OUTBOX), str(LIBRARY),
+        "--append-system-prompt-file", str(AGENT_RULES),
+        "--max-turns", str(max_turns),
+        "--no-session-persistence",
+        "--output-format", "text",
+    ]
+
+
+def agent_env() -> dict[str, str]:
+    """Minimal environment for the agent: nothing inherited, no real key."""
+    home = WORK / "home"
+    home.mkdir(parents=True, exist_ok=True)
+    env = child_env()
+    env.update({
+        "HOME": str(home),
+        "ANTHROPIC_BASE_URL": f"http://{GATEKEEPER_HOST}:{GATEKEEPER_PORT}",
+        "ANTHROPIC_API_KEY": PLACEHOLDER_KEY,
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+        "DISABLE_AUTOUPDATER": "1",
+        "DISABLE_TELEMETRY": "1",
+        "DISABLE_ERROR_REPORTING": "1",
+    })
+    return env
+
+
+def parse_max_turns(args: list[str]) -> int:
+    """Read an optional `--max-turns N`. Raises ValueError with a plain reason."""
+    if not args:
+        return DEFAULT_MAX_TURNS
+    if len(args) != 2 or args[0] != "--max-turns" or not args[1].isdigit():
+        raise ValueError("usage: agent [--max-turns N]")
+    turns = int(args[1])
+    if not 1 <= turns <= MAX_TURNS_CEILING:
+        raise ValueError(f"--max-turns must be between 1 and {MAX_TURNS_CEILING}")
+    return turns
+
+
+def script_folders(root: Path) -> list[str]:
+    return sorted(p.name for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
+
+
+def run_agent(max_turns: int) -> int:
+    if not TASK_FILE.is_file():
+        print("pride-lock: put your task in task/TASK.md first (see README.md).", file=sys.stderr)
+        return 2
+    if TASK_FILE.stat().st_size > MAX_TASK_BYTES:
+        print(f"pride-lock: task/TASK.md is over {MAX_TASK_BYTES // 1024} KB; keep the task short.", file=sys.stderr)
+        return 2
+    scripts_out = OUTBOX / "scripts"
+    scripts_out.mkdir(parents=True, exist_ok=True)
+    before = set(script_folders(scripts_out))
+
+    print(f"Agent working on task/TASK.md (at most {max_turns} turns)...", flush=True)
+    try:
+        result = subprocess.run(
+            agent_command(max_turns), env=agent_env(), cwd=WORK, capture_output=True, text=True,
+            timeout=AGENT_TIMEOUT_SECONDS, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        print(f"pride-lock: the agent took longer than {AGENT_TIMEOUT_SECONDS // 60} minutes and was stopped.", file=sys.stderr)
+        return 1
+    (OUTBOX / "answer.md").write_text(result.stdout, encoding="utf-8")
+    if result.returncode != 0:
+        sys.stderr.write(result.stderr[-4000:])
+        print(f"pride-lock: the agent stopped with code {result.returncode}. See journal/breaks.jsonl too.", file=sys.stderr)
+
+    new = [name for name in script_folders(scripts_out) if name not in before]
+    print("The agent's answer is in drafts/answer.md.")
+    if not new:
+        print("It made no new script folder in drafts/scripts/.")
+    for name in new:
+        print(f"New draft script: drafts/scripts/{name}. Review it before use:")
+        print(f"    docker compose run --rm review review-new {name}")
+    return result.returncode
+
+
+# ── Reviewing what the agent made ───────────────────────────────────────────
+def snapshot_candidate(name: str, candidates: Path = CANDIDATES, work: Path = WORK) -> Path:
+    """Copy a candidate into scratch space, so the bytes reviewed are the bytes
+    fingerprinted. Refuses links, which could point outside the folder."""
+    source = find_script(name, library=candidates)
+    links = sorted(str(p.relative_to(source)) for p in source.rglob("*") if p.is_symlink())
+    if links:
+        raise ValueError(f"{name} contains links ({', '.join(links)}); a script folder must hold plain files")
+    destination = work / "candidates" / name
+    if destination.exists():
+        shutil.rmtree(destination)
+    shutil.copytree(source, destination)
+    return destination
+
+
 # ── Command line ────────────────────────────────────────────────────────────
-USAGE = "usage: pride-lock {check-box | list | run SCRIPT | review SCRIPT}"
+USAGE = (
+    "usage: pride-lock {check-box | check-agent-box | list | run SCRIPT | review SCRIPT"
+    " | agent [--max-turns N] | review-new NAME}"
+)
 
 
 def main(argv: list[str]) -> int:
@@ -318,8 +516,8 @@ def main(argv: list[str]) -> int:
         return 0 if argv else 2
     command, args = argv[0], argv[1:]
 
-    if command == "check-box":
-        checks = box_checks()
+    if command in ("check-box", "check-agent-box"):
+        checks = box_checks("agent" if command == "check-agent-box" else "lock")
         print_checks("Box checks:", checks)
         return 0 if all(c.passed for c in checks) else 1
     if command == "list":
@@ -327,6 +525,21 @@ def main(argv: list[str]) -> int:
             manifest = load_manifest(script_dir)
             print(f"{manifest['name']} {manifest['version']}: {manifest['purpose']}")
         return 0
+    if command == "agent":
+        try:
+            max_turns = parse_max_turns(args)
+        except ValueError as error:
+            print(f"pride-lock: {error}", file=sys.stderr)
+            return 2
+        return run_agent(max_turns) if require_locked_box("agent") else 1
+    if command == "review-new" and len(args) == 1:
+        if not require_locked_box("lock", extra_read_only=(CANDIDATES,)):
+            return 1
+        try:
+            return review(snapshot_candidate(args[0]), sheet_dir=OUTBOX)
+        except ValueError as error:
+            print(f"pride-lock: {error}", file=sys.stderr)
+            return 2
     if command not in ("run", "review") or len(args) != 1:
         print(USAGE, file=sys.stderr)
         return 2

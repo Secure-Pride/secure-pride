@@ -1,7 +1,14 @@
-# Only the Dockerfile, lock/ and scripts/ belong in the image.
+# Only what the images need. Everything else stays out of the build.
 *
 !Dockerfile
 !lock/
 !scripts/
+!gatekeeper/gatekeeper.py
+!gatekeeper/kintsugi.py
+!gatekeeper/policy.toml
+!gatekeeper/LICENSE-kintsugi
+!agent/claude-pin.json
+!agent/fetch_claude.py
+!agent/instructions.md
 **/__pycache__
 **/*.pyc
