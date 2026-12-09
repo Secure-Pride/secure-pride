@@ -24,6 +24,7 @@ REAL_KEY = "test-key-0123456789abcdefghij"
 GOOD_POLICY = {
     "upstream": {"host": "api.example.test", "port": 443, "key_header": "x-api-key", "allowed_paths": ["/v1/messages"]},
     "limits": {"max_requests": 3, "max_request_bytes": 1000, "max_total_request_bytes": 10000, "upstream_timeout_seconds": 5},
+    "redaction": {"groups": ["credentials", "card-numbers"]},
 }
 
 
@@ -94,6 +95,12 @@ class PolicyAndKeyTest(unittest.TestCase):
         with self.assertRaises(gk.StartupError):
             gk.check_policy({**GOOD_POLICY, "debug": {}})
 
+    def test_redaction_groups_are_checked(self) -> None:
+        for groups in (["card-numbers"], ["credentials", "phone-numbers"], []):
+            with self.subTest(groups=groups):
+                with self.assertRaises(gk.StartupError):
+                    gk.check_policy(self.policy(redaction={"groups": groups}))
+
     def test_key_checks(self) -> None:
         self.assertEqual(gk.check_key(f"  {REAL_KEY}\n"), REAL_KEY)
         for bad in ("", "   \n", gk.PLACEHOLDER_KEY, "short", "has a space in it 0123456789", "two\nlines-0123456789abcdef"):
@@ -159,6 +166,26 @@ class GateTest(unittest.TestCase):
         self.assertNotIn("set-cookie", headers)
         logged = json.loads((self.journal / "requests.jsonl").read_text().splitlines()[-1])
         self.assertEqual((logged["path"], logged["status"], logged["bytes_in"]), ("/v1/messages", 200, 7))
+
+    def test_secrets_are_taken_out_before_the_request_leaves(self) -> None:
+        secret = "AKIA" + "ABCDEFGHIJKLMNOP"
+        sent = json.dumps({"content": f"key {secret} and card 4111 1111 1111 1111"}).encode()
+        status, _, echo = self.call("POST", "/v1/messages", sent)
+        self.assertEqual(status, 200)
+        self.assertNotIn(secret, echo["body"])
+        self.assertEqual(json.loads(echo["body"])["content"],
+                         "key [redacted:credentials] and card [redacted:card-numbers]")
+        self.assertEqual(int(echo["headers"]["content-length"]), len(echo["body"].encode()))
+        logged = json.loads((self.journal / "requests.jsonl").read_text().splitlines()[-1])
+        self.assertEqual(logged["redacted"], {"credentials": 1, "card-numbers": 1})
+        journal = (self.journal / "requests.jsonl").read_text() + (self.journal / "breaks.jsonl").read_text()
+        self.assertNotIn(secret, journal)
+        self.assertNotIn("4111", journal)
+
+    def test_a_body_that_cant_be_checked_is_not_sent(self) -> None:
+        status, _, _ = self.call("POST", "/v1/messages", b'{"x": "\xff"}')
+        self.assertEqual(status, 400)
+        self.assertIn("redaction_refused", (self.journal / "breaks.jsonl").read_text())
 
     def test_refuses_paths_not_on_the_list_and_journals_them(self) -> None:
         for path in ("/v1/files", "/v1/messages/../files", "http://evil.test/v1/messages"):

@@ -7,6 +7,8 @@ gatekeeper, which:
   over HTTPS with TLS 1.3;
 - counts every request against hard limits (the kintsugi Breaker). Once a
   limit trips, it refuses everything until a person restarts it;
+- takes secrets out of every request body before it leaves (redact.py), as
+  the policy's [redaction] section says, and journals how many by group;
 - writes every request to requests.jsonl and every break to breaks.jsonl.
 
 Fails closed: it refuses to start if the policy or the key is missing or wrong.
@@ -35,6 +37,7 @@ from urllib.parse import urlsplit
 # back is safe.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kintsugi import Breaker, BreakerTripped, now  # noqa: E402
+from redact import GROUPS, RedactionError, redact  # noqa: E402
 
 POLICY_PATH = Path(os.environ.get("PRIDE_LOCKS_POLICY", "/opt/pride-locks/gatekeeper/policy.toml"))
 KEY_PATH = Path("/run/secrets/model_api_key")
@@ -51,6 +54,7 @@ POLICY_SCHEMA: dict[str, dict[str, type]] = {
         "max_total_request_bytes": int,
         "upstream_timeout_seconds": int,
     },
+    "redaction": {"groups": list},
 }
 HOST_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$")
 HEADER_NAME = re.compile(r"^[a-z0-9-]{1,64}$")
@@ -108,6 +112,12 @@ def check_policy(policy: dict) -> dict:
     for key, value in limits.items():
         if value < 1:
             raise StartupError(f"policy [limits] {key} must be 1 or more")
+    groups = policy["redaction"]["groups"]
+    for group in groups:
+        if group not in GROUPS:
+            raise StartupError(f"policy [redaction] group {group!r} isn't one of: {', '.join(GROUPS)}")
+    if "credentials" not in groups:
+        raise StartupError("policy [redaction] groups must include \"credentials\"")
     return policy
 
 
@@ -174,6 +184,7 @@ class Gate:
                  connect: Callable[[], http.client.HTTPConnection] | None = None) -> None:
         self.upstream = policy["upstream"]
         self.allowed = set(self.upstream["allowed_paths"])
+        self.redact_groups = tuple(policy["redaction"]["groups"])
         self.key = key
         self.breaker = breaker
         self.requests_log = journal_dir / "requests.jsonl"
@@ -214,9 +225,20 @@ class Gate:
             request.refuse(503, str(error))
             return
         body = request.rfile.read(length)
-        self.forward(request, target, path, body)
+        try:
+            body, redacted = redact(body, self.redact_groups)
+        except RedactionError as error:
+            self.breaker.record("redaction_refused", str(error), path=path)
+            self.log_request(path=path, bytes_in=length, status=0, bytes_out=0, refused="redaction")
+            request.refuse(400, f"The gatekeeper didn't send this request: {error}.")
+            return
+        if redacted:
+            # Counts only. The values taken out are never written anywhere.
+            self.breaker.record("redacted", ", ".join(f"{g}×{n}" for g, n in sorted(redacted.items())), path=path)
+        self.forward(request, target, path, body, redacted)
 
-    def forward(self, request: "Handler", target: str, path: str, body: bytes) -> None:
+    def forward(self, request: "Handler", target: str, path: str, body: bytes,
+                redacted: dict[str, int] | None = None) -> None:
         headers = outgoing_headers(
             list(request.headers.items()), self.upstream["host"], self.upstream["key_header"], self.key, len(body),
         )
@@ -243,7 +265,7 @@ class Gate:
                 request.refuse(502, "The gatekeeper couldn't reach the model service.")
         finally:
             connection.close()
-            self.log_request(path=path, bytes_in=len(body), status=status, bytes_out=sent)
+            self.log_request(path=path, bytes_in=len(body), status=status, bytes_out=sent, redacted=redacted or {})
 
 
 class Handler(BaseHTTPRequestHandler):
