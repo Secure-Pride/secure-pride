@@ -20,5 +20,13 @@ secrets/*
 !journal/.gitkeep
 !secrets/.gitkeep
 
-# Scratch files from tests/agent-invariants.sh
+# Kept scripts and their signed sign-offs are your organisation's records.
+# Back them up; don't commit them to this template.
+kept/*
+sign-offs/*
+!kept/.gitkeep
+!sign-offs/.gitkeep
+
+# Scratch files from tests/agent-invariants.sh and tests/box-invariants.sh
 tests/.agent-test/
+tests/.box-test/

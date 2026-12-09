@@ -9,6 +9,8 @@
 #   docker compose --profile agent build
 #   docker compose --profile agent run --rm agent
 #   docker compose run --rm review review-new NAME   (reads drafts/scripts/NAME)
+#   tools/sign-off.sh keep NAME ~/.ssh/id_ed25519      (on your machine, not in the box)
+#   docker compose run --rm lock run NAME              (runs only if signed)
 #   docker compose --profile agent down
 #
 # Every hardening line is part of the lock. Removing one weakens it, and the
@@ -38,6 +40,10 @@ services:
     volumes:
       - ./inbox:/inbox:ro         # what the job reads; it can't change it
       - ./outbox:/outbox          # the only place the job's results survive
+      # Scripts you chose to keep, and the signed statements that let them run.
+      # Read-only: nothing in the box can keep or approve a script.
+      - ${PRIDE_LOCKS_KEPT:-./kept}:/kept:ro
+      - ${PRIDE_LOCKS_SIGN_OFFS:-./sign-offs}:/sign-offs:ro
 
   # Reviews a script the agent wrote. It can't see your inbox, and it can't
   # change the script it is reviewing.
@@ -50,8 +56,8 @@ services:
       - /work:size=64m,mode=1777
       - /inbox:ro,size=1k         # empty on purpose
     volumes:
-      - ./drafts/scripts:/candidates:ro  # what the agent made
-      - ./reviews:/outbox                # review sheets land here
+      - ${PRIDE_LOCKS_DRAFTS:-./drafts}/scripts:/candidates:ro  # what the agent made
+      - ${PRIDE_LOCKS_REVIEWS:-./reviews}:/outbox                # review sheets land here
 
   # Holds the model key. The agent's one way out, and only to the model.
   gatekeeper:

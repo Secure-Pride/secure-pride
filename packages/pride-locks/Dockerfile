@@ -49,13 +49,19 @@ ENTRYPOINT ["python", "-I", "/opt/pride-locks/gatekeeper/gatekeeper.py"]
 
 # ── The box (shared by lock and agent) ──────────────────────────────────────
 FROM base AS box
+# ssh-keygen checks the signed sign-offs on kept scripts (ssh-keygen -Y verify).
+# The box holds no keys; signing happens on the reviewer's own machine.
+RUN apt-get update \
+ && apt-get install --yes --no-install-recommends openssh-client \
+ && rm -rf /var/lib/apt/lists/*
 RUN groupadd --gid 10001 lock \
  && useradd --uid 10001 --gid 10001 --no-create-home --home-dir /work --shell /usr/sbin/nologin lock \
- && mkdir -p /inbox /outbox /work /candidates \
+ && mkdir -p /inbox /outbox /work /candidates /kept /sign-offs \
  && chown lock:lock /outbox /work
 
 # Code and the script library are owned by root and read-only to the lock user.
 COPY --chmod=0755 lock/run.py /opt/pride-locks/lock/run.py
+COPY --chmod=0644 lock/signoff.py /opt/pride-locks/lock/signoff.py
 COPY --chmod=0644 scripts/ /opt/pride-locks/scripts/
 RUN find /opt/pride-locks -type d -exec chmod 0755 {} +
 

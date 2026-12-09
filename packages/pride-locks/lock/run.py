@@ -5,8 +5,11 @@ Commands (run inside the container):
     check-box          Check the box is locked down. Exit 1 if not.
     check-agent-box    Check the agent's box: locked, no route out, no model key
                        inside, gatekeeper answering, /task read-only. Exit 1 if not.
-    list               List the scripts in this lock's library.
+    list               List the library scripts, and each kept script with
+                       whether its signed sign-off lets it run.
     run SCRIPT         Check the box, then run SCRIPT on /inbox into /outbox/SCRIPT.
+                       A kept script (from /kept) runs only if a signed sign-off
+                       in /sign-offs covers its exact files and none revokes it.
     review SCRIPT      Check the box, then review SCRIPT: tests, code checks,
                        secret scan, same-output-twice check. Writes a review
                        sheet to /outbox/review/SCRIPT.md. Exit 1 if any check fails.
@@ -17,6 +20,10 @@ Commands (run inside the container):
                        sees your inbox or the lock's outbox.
     review-new NAME    Check the box, copy /candidates/NAME into scratch space,
                        and review that copy. The sheet goes to /outbox/NAME.md.
+
+When every review check passes, review and review-new also write
+NAME.sign-off.json beside the sheet: the statement a person signs to keep the
+script (see tools/sign-off.sh).
 
 Fails closed: every command but check-box, check-agent-box and list refuses to
 start if any box check fails. Standard library only. Side effects: writes under
@@ -31,18 +38,28 @@ import hashlib
 import http.client
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+
+# python -I leaves the script's own folder off sys.path; the folder is
+# root-owned and read-only in the box, so adding it back is safe.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import signoff  # noqa: E402
 
 LIBRARY = Path("/opt/pride-locks/scripts")
 INBOX = Path("/inbox")
 OUTBOX = Path("/outbox")
 WORK = Path("/work")
 CANDIDATES = Path("/candidates")
+KEPT = Path("/kept")                  # scripts a person chose to keep (read-only)
+SIGN_OFFS = Path("/sign-offs")        # signed keep/revoke statements (read-only)
+ALLOWED_SIGNERS = SIGN_OFFS / "allowed_signers"
 CLAUDE = Path("/opt/pride-locks/bin/claude")
 AGENT_RULES = Path("/opt/pride-locks/agent/instructions.md")
 TASK_DIR = Path("/task")
@@ -254,7 +271,7 @@ def child_env() -> dict[str, str]:
     return {
         "PATH": "/usr/local/bin:/usr/bin:/bin",
         "LANG": "C.UTF-8",
-        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONDONTWRITEBYTECODE": "1",  # ignored under -I; children also get -B
         "PYTHONHASHSEED": "0",
         "TMPDIR": str(tmp),
         "HOME": str(tmp),
@@ -263,7 +280,7 @@ def child_env() -> dict[str, str]:
 
 def run_script(script_dir: Path, manifest: dict, inbox: Path, outbox: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
-        [sys.executable, "-I", str(script_dir / manifest["entry"]), "--inbox", str(inbox), "--outbox", str(outbox)],
+        [sys.executable, "-I", "-B", str(script_dir / manifest["entry"]), "--inbox", str(inbox), "--outbox", str(outbox)],
         env=child_env(), capture_output=True, text=True, timeout=CHILD_TIMEOUT_SECONDS, check=False,
     )
 
@@ -373,11 +390,14 @@ def review_sheet(manifest: dict, checks: list[Check], hashes: list[tuple[str, st
 
 def review(script_dir: Path, sheet_dir: Path = OUTBOX / "review") -> int:
     manifest = load_manifest(script_dir)
+    # Fingerprint before anything runs, so the sign-off names the bytes reviewed
+    # and not files the review itself left behind.
+    hashes = file_hashes(script_dir)
     files = python_files(script_dir)
     checks = [syntax_check(files), network_import_check(files), secret_scan(script_dir)]
 
     tests = subprocess.run(
-        [sys.executable, "-I", "-m", "unittest", "discover", "-s", str(script_dir), "-t", str(script_dir), "-p", manifest["tests"]],
+        [sys.executable, "-I", "-B", "-m", "unittest", "discover", "-s", str(script_dir), "-t", str(script_dir), "-p", manifest["tests"]],
         env=child_env(), cwd=WORK, capture_output=True, text=True, timeout=CHILD_TIMEOUT_SECONDS, check=False,
     )
     summary = (tests.stderr.strip().splitlines() or ["no output"])[-1]
@@ -393,10 +413,16 @@ def review(script_dir: Path, sheet_dir: Path = OUTBOX / "review") -> int:
 
     sheet_dir.mkdir(parents=True, exist_ok=True)
     sheet = sheet_dir / f"{manifest['name']}.md"
-    sheet.write_text(review_sheet(manifest, checks, file_hashes(script_dir)), encoding="utf-8")
+    sheet.write_text(review_sheet(manifest, checks, hashes), encoding="utf-8")
     print_checks(f"Review of {manifest['name']} {manifest['version']}:", checks)
     print(f"Review sheet: {sheet}")
-    return 0 if all(c.passed for c in checks) else 1
+    if not all(c.passed for c in checks):
+        return 1
+    today = datetime.now(timezone.utc).date().isoformat()
+    statement = sheet_dir / f"{manifest['name']}.sign-off.json"
+    statement.write_text(signoff.statement_text(signoff.make_statement(manifest, hashes, today)), encoding="utf-8")
+    print(f"To keep it, a person signs: {statement} (see tools/sign-off.sh)")
+    return 0
 
 
 # ── Agent ───────────────────────────────────────────────────────────────────
@@ -491,18 +517,99 @@ def run_agent(max_turns: int) -> int:
 
 
 # ── Reviewing what the agent made ───────────────────────────────────────────
-def snapshot_candidate(name: str, candidates: Path = CANDIDATES, work: Path = WORK) -> Path:
-    """Copy a candidate into scratch space, so the bytes reviewed are the bytes
-    fingerprinted. Refuses links, which could point outside the folder."""
+def snapshot_candidate(name: str, candidates: Path | None = None, work: Path | None = None) -> Path:
+    """Copy a candidate into scratch space, so the bytes reviewed (or run) are
+    the bytes fingerprinted. Refuses links, which could point outside the folder."""
+    candidates = CANDIDATES if candidates is None else candidates
+    work = WORK if work is None else work
     source = find_script(name, library=candidates)
     links = sorted(str(p.relative_to(source)) for p in source.rglob("*") if p.is_symlink())
     if links:
         raise ValueError(f"{name} contains links ({', '.join(links)}); a script folder must hold plain files")
-    destination = work / "candidates" / name
+    destination = work / candidates.name / name
     if destination.exists():
         shutil.rmtree(destination)
     shutil.copytree(source, destination)
     return destination
+
+
+# ── Kept scripts and their sign-offs ────────────────────────────────────────
+def kept_names(kept: Path = KEPT) -> list[str]:
+    if not kept.is_dir():
+        return []
+    return sorted(p.name for p in kept.iterdir() if p.is_dir() and SCRIPT_NAME.match(p.name))
+
+
+def read_sign_offs(sign_offs: Path = SIGN_OFFS, allowed: Path = ALLOWED_SIGNERS) -> tuple[list, list[str]]:
+    return signoff.read_sign_offs(sign_offs, signoff.ssh_verifier(allowed, child_env()))
+
+
+def kept_verdict(script_dir: Path, sign_offs: list) -> signoff.Verdict:
+    return signoff.verdict(sign_offs, script_dir.name, signoff.tree_digest(file_hashes(script_dir)))
+
+
+def box_user_known() -> bool:
+    """ssh-keygen refuses to start for a user id with no account in the box.
+    The image has one account, uid 10001."""
+    try:
+        pwd.getpwuid(os.getuid())
+    except KeyError:
+        return False
+    return True
+
+
+NO_BOX_USER = (
+    "kept scripts need the box's own user (10001) to check sign-offs. "
+    "Unset PRIDE_LOCKS_UID and PRIDE_LOCKS_GID for this run (see README.md)"
+)
+
+
+def run_kept(name: str) -> int:
+    """Copy the kept script into scratch space, check its sign-off against the
+    copy, then run the copy. Checking the copy means a file changed after the
+    check can't be what runs."""
+    if not box_user_known():
+        raise ValueError(NO_BOX_USER)
+    if (LIBRARY / name).is_dir():
+        raise ValueError(f"'{name}' is a library script; a kept script can't take its name")
+    script_dir = snapshot_candidate(name, candidates=KEPT)
+    manifest = load_manifest(script_dir)
+    sign_offs, skipped = read_sign_offs()
+    for note in skipped:
+        print(f"pride-lock: skipped sign-off {note}", file=sys.stderr)
+    decision = kept_verdict(script_dir, sign_offs)
+    if not decision.may_run:
+        print(f"pride-lock: {name} won't run: {decision.state}, {decision.detail}.", file=sys.stderr)
+        return 1
+    print(f"{name}: {decision.detail}")
+    result = run_script(script_dir, manifest, INBOX, OUTBOX / name)
+    sys.stdout.write(result.stdout)
+    sys.stderr.write(result.stderr)
+    return result.returncode
+
+
+def list_scripts() -> int:
+    for script_dir in sorted(p for p in LIBRARY.iterdir() if p.is_dir()):
+        manifest = load_manifest(script_dir)
+        print(f"{manifest['name']} {manifest['version']}: {manifest['purpose']}")
+    names = kept_names()
+    if not names:
+        return 0
+    if not box_user_known():
+        print(f"\nKept scripts: {', '.join(names)} ({NO_BOX_USER})")
+        return 0
+    sign_offs, skipped = read_sign_offs()
+    print("\nKept scripts:")
+    for name in names:
+        # A look only: run re-checks a scratch copy before it runs anything.
+        try:
+            decision = kept_verdict(KEPT / name, sign_offs)
+            print(f"{name}: {'may run' if decision.may_run else 'will not run'} ({decision.state}: {decision.detail})")
+        except OSError as error:
+            print(f"{name}: will not run ({error.strerror})")
+    for note in skipped:
+        print(f"skipped sign-off {note}")
+    return 0
 
 
 # ── Command line ────────────────────────────────────────────────────────────
@@ -523,10 +630,7 @@ def main(argv: list[str]) -> int:
         print_checks("Box checks:", checks)
         return 0 if all(c.passed for c in checks) else 1
     if command == "list":
-        for script_dir in sorted(p for p in LIBRARY.iterdir() if p.is_dir()):
-            manifest = load_manifest(script_dir)
-            print(f"{manifest['name']} {manifest['version']}: {manifest['purpose']}")
-        return 0
+        return list_scripts()
     if command == "agent":
         try:
             max_turns = parse_max_turns(args)
@@ -545,6 +649,15 @@ def main(argv: list[str]) -> int:
     if command not in ("run", "review") or len(args) != 1:
         print(USAGE, file=sys.stderr)
         return 2
+    if command == "run" and SCRIPT_NAME.match(args[0]) and not (LIBRARY / args[0]).is_dir() \
+            and (KEPT / args[0]).is_dir():
+        if not require_locked_box("lock", extra_read_only=(KEPT, SIGN_OFFS)):
+            return 1
+        try:
+            return run_kept(args[0])
+        except ValueError as error:
+            print(f"pride-lock: {error}", file=sys.stderr)
+            return 2
     if not require_locked_box():
         return 1
     try:

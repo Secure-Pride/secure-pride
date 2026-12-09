@@ -103,6 +103,26 @@ class ReviewCheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertFalse(lock.same_output_twice(Path(tmp), Path(tmp)).passed)
 
+    def test_review_fingerprints_the_files_before_running_them(self) -> None:
+        """Regression: the review once hashed after running the tests, so the
+        bytecode Python left behind changed the fingerprint and a fresh copy
+        of the same script could never match its own sign-off."""
+        import shutil
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pristine = tmp_path / "pristine" / "phish-check"
+            shutil.copytree(PACKAGE / "scripts" / "phish-check", pristine,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            reviewed = tmp_path / "work" / "phish-check"
+            shutil.copytree(pristine, reviewed)
+            with mock.patch.object(lock, "WORK", tmp_path / "work"):
+                self.assertEqual(lock.review(reviewed, tmp_path / "out"), 0)
+            statement = json.loads((tmp_path / "out" / "phish-check.sign-off.json").read_text())
+            pristine_digest = lock.signoff.tree_digest(lock.file_hashes(pristine))
+            self.assertEqual(statement["tree_sha256"], pristine_digest)
+            self.assertFalse(list(reviewed.rglob("__pycache__")), "the review left bytecode behind")
+
     def test_review_sheet_says_a_person_decides(self) -> None:
         sheet = lock.review_sheet(GOOD_MANIFEST, [lock.Check("x", True, "ok")], [("demo.py", "ab" * 32)])
         self.assertIn("A person still decides", sheet)
@@ -175,3 +195,53 @@ class AgentBoxTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KeptScriptTests(unittest.TestCase):
+    """run_kept: the copy that runs is the copy checked, and nothing runs
+    without a sign-off. Signature checking itself is in test_signoff.py."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self.saved = {k: getattr(lock, k) for k in ("LIBRARY", "KEPT", "WORK", "read_sign_offs", "run_script")}
+        lock.LIBRARY, lock.KEPT, lock.WORK = root / "library", root / "kept", root / "work"
+        for folder in (lock.LIBRARY, lock.KEPT, lock.WORK):
+            folder.mkdir()
+        self.script = make_script(lock.KEPT)
+        self.ran = []
+        lock.run_script = lambda script_dir, *_: self.ran.append(script_dir) or subprocess_ok()
+
+    def tearDown(self):
+        for key, value in self.saved.items():
+            setattr(lock, key, value)
+        self._tmp.cleanup()
+
+    def sign_offs(self, decision: str, script_dir: Path):
+        digest = lock.signoff.tree_digest(lock.file_hashes(script_dir))
+        return [lock.signoff.SignOff("1.json", "reviewer", decision, "demo", "0.0.1", digest)]
+
+    def test_unsigned_kept_script_does_not_run(self):
+        lock.read_sign_offs = lambda: ([], [])
+        self.assertEqual(lock.run_kept("demo"), 1)
+        self.assertEqual(self.ran, [])
+
+    def test_signed_kept_script_runs_from_the_scratch_copy(self):
+        lock.read_sign_offs = lambda: (self.sign_offs("keep", self.script), [])
+        self.assertEqual(lock.run_kept("demo"), 0)
+        self.assertEqual(self.ran, [lock.WORK / "kept" / "demo"])
+
+    def test_revoked_kept_script_does_not_run(self):
+        lock.read_sign_offs = lambda: (self.sign_offs("keep", self.script) + self.sign_offs("revoke", self.script), [])
+        self.assertEqual(lock.run_kept("demo"), 1)
+
+    def test_kept_script_cannot_take_a_library_name(self):
+        make_script(lock.LIBRARY)
+        lock.read_sign_offs = lambda: (self.sign_offs("keep", self.script), [])
+        with self.assertRaisesRegex(ValueError, "library script"):
+            lock.run_kept("demo")
+
+
+def subprocess_ok():
+    import subprocess
+    return subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
