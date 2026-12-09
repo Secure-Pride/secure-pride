@@ -41,7 +41,7 @@ FROM base AS gatekeeper
 RUN groupadd --gid 10002 gate \
  && useradd --uid 10002 --gid 10002 --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin gate \
  && mkdir -p /journal && chown gate:gate /journal
-COPY --chmod=0644 gatekeeper/gatekeeper.py gatekeeper/kintsugi.py gatekeeper/policy.toml gatekeeper/LICENSE-kintsugi /opt/pride-locks/gatekeeper/
+COPY --chmod=0644 gatekeeper/gatekeeper.py gatekeeper/kintsugi.py gatekeeper/redact.py gatekeeper/policy.toml gatekeeper/LICENSE-kintsugi /opt/pride-locks/gatekeeper/
 RUN chmod 0755 /opt/pride-locks /opt/pride-locks/gatekeeper
 USER 10002:10002
 EXPOSE 8080

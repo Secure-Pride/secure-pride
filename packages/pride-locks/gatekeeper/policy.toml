@@ -14,3 +14,11 @@ max_requests = 300                # model calls in one run
 max_request_bytes = 4000000       # one call's size
 max_total_request_bytes = 200000000  # all calls together
 upstream_timeout_seconds = 600    # a slow answer still has to finish
+
+[redaction]
+# Taken out of every request before it leaves, and replaced with a marker
+# like [redacted:credentials]. "credentials" can't be turned off.
+#   credentials      API keys, tokens and private keys (the review's list)
+#   card-numbers     payment card numbers that pass the Luhn check
+#   email-addresses  off by default: a phishing checker needs to see them
+groups = ["credentials", "card-numbers"]

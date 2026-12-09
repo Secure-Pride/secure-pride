@@ -2,7 +2,7 @@
 
 A locked box for one job. You put files in one folder. The job reads them with no internet and can't change anything else. Results land in another folder. Each job is a plain script that has passed a review you can read.
 
-> **Version 0.1.0, slice 3 of the plan.** Slice 1 is the box, the review step and one useful script. Slice 2 adds an AI agent that writes new scripts inside its own box. Slice 3 makes a person's signed sign-off the only way a new script can run. See [What comes next](#what-comes-next).
+> **Version 0.1.0, slice 3b of the plan.** Slice 1 is the box, the review step and one useful script. Slice 2 adds an AI agent that writes new scripts inside its own box. Slice 3 makes a person's signed sign-off the only way a new script can run. Slice 3b takes keys and card numbers out of what the agent sends to the AI provider. See [What comes next](#what-comes-next).
 
 ## What you get today
 
@@ -136,6 +136,10 @@ The agent writes a new script for you. It never runs your real files. You review
 
 **Limits.** The gatekeeper counts every call to the AI provider. If a job goes over a limit, it stops everything and writes down why in `journal/breaks.jsonl`. Every call it passed on is listed in `journal/requests.jsonl`, with its size but not its content. The limits are in `gatekeeper/policy.toml`. Read the journal before you raise one: the limit usually caught something real.
 
+**Redaction.** Before a call leaves, the gatekeeper takes out API keys, tokens, private keys and card numbers. It puts a marker like `[redacted:credentials]` in their place, so the agent can still finish the job. The journal counts what was taken out but never keeps the values. You can also take out email addresses: add `"email-addresses"` to `groups` in the `[redaction]` part of `gatekeeper/policy.toml`. It's off by default because a phishing checker needs to see them.
+
+Redaction only finds things that look like a key or a card. It can't spot private facts written in plain words, such as someone's health, gender or sexual orientation. Keep files like that out of the agent's task folder.
+
 **Keep the agent image to yourself.** The agent image contains Claude Code, which isn't ours to share. Never push it to a public registry.
 
 ## See the box hold
@@ -148,7 +152,7 @@ tests/box-invariants.sh
 
 It starts the box once with its lock settings and three times without: twice with none, once as admin. Jobs must run only in the first case. It also reviews a draft the way `review-new` does. Then it keeps a copy of `phish-check` with a throwaway key and shows it refused while unsigned, after a file changes and after a revoke.
 
-For agent mode, `tests/agent-invariants.sh` does the same with a stand-in AI service and a test key. It checks three things. The agent's box has no way out but the gatekeeper. The AI service gets the gatekeeper's key, never the agent's. A limit stops everything.
+For agent mode, `tests/agent-invariants.sh` does the same with a stand-in AI service and a test key. It checks four things. The agent's box has no way out but the gatekeeper. The AI service gets the gatekeeper's key, never the agent's. A test key in a call arrives as a marker and never reaches the journal. A limit stops everything.
 
 ## What the lock settings do
 
@@ -172,6 +176,7 @@ Every setting is in `compose.yaml`, with a comment on each line.
 - **`Permission denied` writing to `outbox`**: on Linux, repeat step 2 of the setup, then run the job again.
 - **`no script called ...`**: run `docker compose run --rm lock list` to see the scripts in this box.
 - **`dependency failed to start`** in agent mode: the gatekeeper didn't start. Run `docker compose --profile agent logs gatekeeper`. It names the problem, for example a missing key file.
+- **`The gatekeeper didn't send this request`** (a 400 error): the call couldn't be checked for secrets, so it wasn't sent. Read `journal/breaks.jsonl` for the reason.
 - **The agent stops with a 503 error**: a limit was reached. Read `journal/breaks.jsonl`, then run `docker compose --profile agent down` to reset the gatekeeper.
 - **`won't run: not signed`**, **`changed`** or **`revoked`**: the kept script has no valid sign-off for its current files. Review it again and sign it (see [Keep a script](#keep-a-script-with-a-signed-sign-off)).
 - **`signature doesn't check out against allowed_signers`**: the key that signed isn't listed in `sign-offs/allowed_signers`, or the statement was changed after signing.
@@ -183,17 +188,17 @@ Each slice builds on the one before and ships on its own.
 
 1. **Slice 1 (done):** the box, the review step, `phish-check`.
 2. **Slice 2 (done):** an AI agent inside its own box that writes draft scripts. A small gatekeeper is its only way out. The gatekeeper allows one address, the AI provider's. It holds the API key, so the agent never sees it. It stops the job when the job goes over set limits, and writes down why. It reuses an existing breaker module (kintsugi, MIT licence).
-3. **Slice 3 (this one):** a signed sign-off. A script the agent wrote runs only after a person signs for its exact files with their SSH key, and a signed revoke stops it again.
-4. **Slice 3b:** private details are removed from what goes to the AI provider. Tiers for what a script may touch come once scripts can touch more than their own folders. Design ideas come from the praxis-aegis policy gateway.
+3. **Slice 3 (done):** a signed sign-off. A script the agent wrote runs only after a person signs for its exact files with their SSH key, and a signed revoke stops it again.
+4. **Slice 3b (this one):** keys, tokens and card numbers are taken out of what goes to the AI provider. Tiers for what a script may touch come once scripts can touch more than their own folders. Design ideas come from the praxis-aegis policy gateway.
 5. **Slice 4:** a published, signed image, so organizations don't have to build the box themselves.
 
 ## For maintainers
 
 - Controller: `lock/run.py`, with sign-off checks in `lock/signoff.py`. Standard library only; signatures are checked by OpenSSH's `ssh-keygen -Y verify` (namespace `pride-locks`).
 - Sign-off helper: `tools/sign-off.sh`, run on the reviewer's machine. Never overwrites a file.
-- Gatekeeper: `gatekeeper/gatekeeper.py` and `gatekeeper/kintsugi.py` (adapted from mazze93/ollama-vault-rag, MIT; notice in `gatekeeper/LICENSE-kintsugi`). Standard library only.
+- Gatekeeper: `gatekeeper/gatekeeper.py`, `gatekeeper/redact.py` and `gatekeeper/kintsugi.py` (adapted from mazze93/ollama-vault-rag, MIT; notice in `gatekeeper/LICENSE-kintsugi`). Standard library only.
 - Agent: Claude Code, pinned by version and sha512 in `agent/claude-pin.json` and fetched at build time by `agent/fetch_claude.py`. Its rules are in `agent/instructions.md`. Bump the pin by hand.
 - Scripts: `scripts/<name>/` with `manifest.json`, the script, its tests and sample inputs. In this version a script must be Python and declare `"network": false`.
-- Tests: `python3 -I -m unittest discover -s tests -t tests` (controller, sign-offs, gatekeeper, kintsugi; the OpenSSH tests are skipped where `ssh-keygen` is missing), `tests/box-invariants.sh` and `tests/agent-invariants.sh` (need Docker). CI runs all three, plus blocking image scans of the box and the gatekeeper: `.github/workflows/pride-locks.yml`.
+- Tests: `python3 -I -m unittest discover -s tests -t tests` (controller, sign-offs, gatekeeper, redaction, kintsugi; the OpenSSH tests are skipped where `ssh-keygen` is missing), `tests/box-invariants.sh` and `tests/agent-invariants.sh` (need Docker). CI runs all three, plus blocking image scans of the box and the gatekeeper: `.github/workflows/pride-locks.yml`.
 - No image is pushed by CI. Publishing the box is slice 4 and needs a release decision. The agent image is never published.
-- Why: [DECISION-018](../../docs/decisions/DECISION-018.md) (the slices) [DECISION-019](../../docs/decisions/DECISION-019.md) (the agent and the gatekeeper) and [DECISION-020](../../docs/decisions/DECISION-020.md) (signed sign-offs).
+- Why: [DECISION-018](../../docs/decisions/DECISION-018.md) (the slices), [DECISION-019](../../docs/decisions/DECISION-019.md) (the agent and the gatekeeper), [DECISION-020](../../docs/decisions/DECISION-020.md) (signed sign-offs) and [DECISION-021](../../docs/decisions/DECISION-021.md) (redaction).

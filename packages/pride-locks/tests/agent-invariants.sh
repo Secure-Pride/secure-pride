@@ -61,6 +61,9 @@ max_requests = 3
 max_request_bytes = 1000000
 max_total_request_bytes = 10000000
 upstream_timeout_seconds = 10
+
+[redaction]
+groups = ["credentials", "card-numbers"]
 POLICY
   find . -maxdepth 1 -type f -exec chmod 0644 {} +
 )
@@ -102,20 +105,23 @@ except OSError:
 "${COMPOSE[@]}" run --rm -e HOME=/work -e DISABLE_AUTOUPDATER=1 -e CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
   --entrypoint /opt/pride-locks/bin/claude agent --version
 
-echo "== 5. key swap, refused path, kintsugi limit"
+echo "== 5. key swap, redaction, refused path, kintsugi limit"
 "${COMPOSE[@]}" run --rm --entrypoint python agent -I -c '
 import json, sys, urllib.error, urllib.request
 TEST_KEY = sys.argv[1]
-def post(path):
-    request = urllib.request.Request("http://gatekeeper:8080" + path, data=b"{\"probe\": 1}", method="POST",
+FAKE_SECRET = "AKIA" + "PRIDELOCKSTEST01"
+def post(path, data=b"{\"probe\": 1}"):
+    request = urllib.request.Request("http://gatekeeper:8080" + path, data=data, method="POST",
         headers={"Content-Type": "application/json", "x-api-key": "agent-fake", "Authorization": "Bearer agent-fake"})
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
             return response.status, json.load(response)
     except urllib.error.HTTPError as error:
         return error.code, json.load(error)
-status, echo = post("/v1/messages")
+status, echo = post("/v1/messages", json.dumps({"probe": "key " + FAKE_SECRET}).encode())
 assert status == 200, (status, echo)
+assert FAKE_SECRET not in echo["body"] and "[redacted:credentials]" in echo["body"], echo["body"]
+print("ok: a key in the request was taken out before it left")
 assert echo["headers"]["x-api-key"] == TEST_KEY, "model did not get the gatekeeper key"
 assert "authorization" not in echo["headers"], "agent credentials leaked upstream"
 print("ok: the model got the gatekeeper key, not the agent one")
@@ -132,6 +138,8 @@ grep -q '"fatal": true' tests/.agent-test/journal/breaks.jsonl || fail "the trip
 grep -q '"kind": "refused_path"' tests/.agent-test/journal/breaks.jsonl || fail "the refused path was not journalled"
 [ "$(wc -l < tests/.agent-test/journal/requests.jsonl)" -eq 3 ] || fail "requests.jsonl should list 3 forwarded requests"
 if grep -q "$TEST_KEY" tests/.agent-test/journal/*.jsonl; then fail "the key was written to the journal"; fi
+grep -q '"kind": "redacted"' tests/.agent-test/journal/breaks.jsonl || fail "the redaction was not journalled"
+if grep -q "PRIDELOCKSTEST01" tests/.agent-test/journal/*.jsonl; then fail "a redacted value was written to the journal"; fi
 
 echo "== 6. the agent's real command line reaches the model only through the gatekeeper"
 "${COMPOSE[@]}" down --remove-orphans >/dev/null 2>&1   # a fresh gatekeeper: step 5 tripped it

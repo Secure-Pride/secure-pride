@@ -1,8 +1,8 @@
 """A stand-in model service for tests/agent-invariants.sh. Test use only.
 
 Listens with TLS on 8443 using the throwaway certificate the test script makes,
-and answers every POST with what it received, so the test can see which key
-and headers the gatekeeper passed on. Side effects: none beyond listening.
+and answers every POST with what it received, so the test can see which key,
+headers and (small) body the gatekeeper passed on. Side effects: none beyond listening.
 """
 
 import json
@@ -17,6 +17,8 @@ class Echo(BaseHTTPRequestHandler):
             "path": self.path,
             "headers": {k.lower(): v for k, v in self.headers.items()},
             "body_bytes": len(body),
+            # Small bodies only, so step 5 can see what redaction left.
+            "body": body.decode("utf-8", "replace") if len(body) <= 4096 else None,
         }).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
