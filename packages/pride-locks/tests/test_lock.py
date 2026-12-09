@@ -175,3 +175,53 @@ class AgentBoxTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class KeptScriptTests(unittest.TestCase):
+    """run_kept: the copy that runs is the copy checked, and nothing runs
+    without a sign-off. Signature checking itself is in test_signoff.py."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self.saved = {k: getattr(lock, k) for k in ("LIBRARY", "KEPT", "WORK", "read_sign_offs", "run_script")}
+        lock.LIBRARY, lock.KEPT, lock.WORK = root / "library", root / "kept", root / "work"
+        for folder in (lock.LIBRARY, lock.KEPT, lock.WORK):
+            folder.mkdir()
+        self.script = make_script(lock.KEPT)
+        self.ran = []
+        lock.run_script = lambda script_dir, *_: self.ran.append(script_dir) or subprocess_ok()
+
+    def tearDown(self):
+        for key, value in self.saved.items():
+            setattr(lock, key, value)
+        self._tmp.cleanup()
+
+    def sign_offs(self, decision: str, script_dir: Path):
+        digest = lock.signoff.tree_digest(lock.file_hashes(script_dir))
+        return [lock.signoff.SignOff("1.json", "reviewer", decision, "demo", "0.0.1", digest)]
+
+    def test_unsigned_kept_script_does_not_run(self):
+        lock.read_sign_offs = lambda: ([], [])
+        self.assertEqual(lock.run_kept("demo"), 1)
+        self.assertEqual(self.ran, [])
+
+    def test_signed_kept_script_runs_from_the_scratch_copy(self):
+        lock.read_sign_offs = lambda: (self.sign_offs("keep", self.script), [])
+        self.assertEqual(lock.run_kept("demo"), 0)
+        self.assertEqual(self.ran, [lock.WORK / "kept" / "demo"])
+
+    def test_revoked_kept_script_does_not_run(self):
+        lock.read_sign_offs = lambda: (self.sign_offs("keep", self.script) + self.sign_offs("revoke", self.script), [])
+        self.assertEqual(lock.run_kept("demo"), 1)
+
+    def test_kept_script_cannot_take_a_library_name(self):
+        make_script(lock.LIBRARY)
+        lock.read_sign_offs = lambda: (self.sign_offs("keep", self.script), [])
+        with self.assertRaisesRegex(ValueError, "library script"):
+            lock.run_kept("demo")
+
+
+def subprocess_ok():
+    import subprocess
+    return subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")

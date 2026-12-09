@@ -2,7 +2,7 @@
 
 A locked box for one job. You put files in one folder. The job reads them with no internet and can't change anything else. Results land in another folder. Each job is a plain script that has passed a review you can read.
 
-> **Version 0.1.0, slice 2 of the plan.** Slice 1 is the box, the review step and one useful script. Slice 2 adds an AI agent that writes new scripts inside its own box. See [What comes next](#what-comes-next).
+> **Version 0.1.0, slice 3 of the plan.** Slice 1 is the box, the review step and one useful script. Slice 2 adds an AI agent that writes new scripts inside its own box. Slice 3 makes a person's signed sign-off the only way a new script can run. See [What comes next](#what-comes-next).
 
 ## What you get today
 
@@ -70,9 +70,32 @@ This writes `outbox/review/phish-check.md`. The sheet says what the script claim
 
 A script you keep should pass every automatic check **and** have a person tick the checklist.
 
+## Keep a script with a signed sign-off
+
+A script the agent wrote can only run in the box once a person signs for it. The signature covers the exact files you reviewed. If any file changes later, the script stops running until someone reviews and signs it again.
+
+You need an SSH key. Many people already have one at `~/.ssh/id_ed25519`. If you don't, make one with `ssh-keygen -t ed25519`.
+
+1. **Review it.** `docker compose run --rm review review-new NAME`. When every check passes, this also writes `reviews/NAME.sign-off.json`, the statement you sign.
+2. **Read the script and tick the checklist** in `reviews/NAME.md`.
+3. **Sign it, on your own computer:**
+
+   ```bash
+   tools/sign-off.sh keep NAME ~/.ssh/id_ed25519
+   ```
+
+   The first time, it stops and prints one line for `sign-offs/allowed_signers`. That file lists whose signatures the box accepts. Check the line, put your name or email at the start, add it to the file, and run the command again.
+4. **Run it:** `docker compose run --rm lock run NAME`. Run `docker compose run --rm lock list` to see which kept scripts may run and why.
+
+**Change your mind?** `tools/sign-off.sh revoke sign-offs/FILE-keep.json ~/.ssh/id_ed25519` signs a revoke. Nothing is deleted: the keep stays on record, and the revoke wins.
+
+**Keep these safe.** `kept/` holds the scripts and `sign-offs/` holds the signed statements. Back both up. Only people you trust should be able to change `sign-offs/allowed_signers`, because it decides whose signatures count. Your private key never goes in either folder.
+
+The scripts that come with pride-locks, such as `phish-check`, don't need a sign-off. They are reviewed in this project and built into the box.
+
 ## Use the agent (optional)
 
-The agent writes a new script for you. It never runs your real files. You review its script, then use it in the box like any other.
+The agent writes a new script for you. It never runs your real files. You review its script and sign for it, then use it in the box.
 
 **What it can see.** Only two folders: `task` (what you give it) and `drafts` (what it makes). It can't see `inbox`, `outbox` or anything else of yours.
 
@@ -104,7 +127,7 @@ The agent writes a new script for you. It never runs your real files. You review
    docker compose run --rm review review-new NAME
    ```
 
-   The review sheet lands in `reviews/NAME.md`. The review box can't see your `inbox`, and it can't change the draft.
+   The review sheet lands in `reviews/NAME.md`. The review box can't see your `inbox`, and it can't change the draft. To use the script, [keep it with a signed sign-off](#keep-a-script-with-a-signed-sign-off).
 6. **Stop the gatekeeper** when you're done.
 
    ```bash
@@ -123,7 +146,7 @@ To check that the box refuses to run when it isn't locked, run the test script:
 tests/box-invariants.sh
 ```
 
-It starts the box once with its lock settings and three times without: twice with none, once as admin. Jobs must run only in the first case. It also reviews a draft the way `review-new` does.
+It starts the box once with its lock settings and three times without: twice with none, once as admin. Jobs must run only in the first case. It also reviews a draft the way `review-new` does. Then it keeps a copy of `phish-check` with a throwaway key and shows it refused while unsigned, after a file changes and after a revoke.
 
 For agent mode, `tests/agent-invariants.sh` does the same with a stand-in AI service and a test key. It checks three things. The agent's box has no way out but the gatekeeper. The AI service gets the gatekeeper's key, never the agent's. A limit stops everything.
 
@@ -150,22 +173,27 @@ Every setting is in `compose.yaml`, with a comment on each line.
 - **`no script called ...`**: run `docker compose run --rm lock list` to see the scripts in this box.
 - **`dependency failed to start`** in agent mode: the gatekeeper didn't start. Run `docker compose --profile agent logs gatekeeper`. It names the problem, for example a missing key file.
 - **The agent stops with a 503 error**: a limit was reached. Read `journal/breaks.jsonl`, then run `docker compose --profile agent down` to reset the gatekeeper.
+- **`won't run: not signed`**, **`changed`** or **`revoked`**: the kept script has no valid sign-off for its current files. Review it again and sign it (see [Keep a script](#keep-a-script-with-a-signed-sign-off)).
+- **`signature doesn't check out against allowed_signers`**: the key that signed isn't listed in `sign-offs/allowed_signers`, or the statement was changed after signing.
+- **`kept scripts need the box's own user`**: you set `PRIDE_LOCKS_UID` to your own user id. Kept scripts must run as the box's user for now. Leave `PRIDE_LOCKS_UID` and `PRIDE_LOCKS_GID` unset for that run.
 
 ## What comes next
 
 Each slice builds on the one before and ships on its own.
 
 1. **Slice 1 (done):** the box, the review step, `phish-check`.
-2. **Slice 2 (this one):** an AI agent inside its own box that writes draft scripts. A small gatekeeper is its only way out. The gatekeeper allows one address, the AI provider's. It holds the API key, so the agent never sees it. It stops the job when the job goes over set limits, and writes down why. It reuses an existing breaker module (kintsugi, MIT licence).
-3. **Slice 3:** stronger review. Each kept script gets a signed sign-off. Tiers set what a script may touch. Private details are removed from what goes to the AI provider. Design ideas come from the praxis-aegis policy gateway.
-4. **Slice 4:** a published, signed image, so organizations don't have to build the box themselves.
+2. **Slice 2 (done):** an AI agent inside its own box that writes draft scripts. A small gatekeeper is its only way out. The gatekeeper allows one address, the AI provider's. It holds the API key, so the agent never sees it. It stops the job when the job goes over set limits, and writes down why. It reuses an existing breaker module (kintsugi, MIT licence).
+3. **Slice 3 (this one):** a signed sign-off. A script the agent wrote runs only after a person signs for its exact files with their SSH key, and a signed revoke stops it again.
+4. **Slice 3b:** private details are removed from what goes to the AI provider. Tiers for what a script may touch come once scripts can touch more than their own folders. Design ideas come from the praxis-aegis policy gateway.
+5. **Slice 4:** a published, signed image, so organizations don't have to build the box themselves.
 
 ## For maintainers
 
-- Controller: `lock/run.py`. Standard library only.
+- Controller: `lock/run.py`, with sign-off checks in `lock/signoff.py`. Standard library only; signatures are checked by OpenSSH's `ssh-keygen -Y verify` (namespace `pride-locks`).
+- Sign-off helper: `tools/sign-off.sh`, run on the reviewer's machine. Never overwrites a file.
 - Gatekeeper: `gatekeeper/gatekeeper.py` and `gatekeeper/kintsugi.py` (adapted from mazze93/ollama-vault-rag, MIT; notice in `gatekeeper/LICENSE-kintsugi`). Standard library only.
 - Agent: Claude Code, pinned by version and sha512 in `agent/claude-pin.json` and fetched at build time by `agent/fetch_claude.py`. Its rules are in `agent/instructions.md`. Bump the pin by hand.
 - Scripts: `scripts/<name>/` with `manifest.json`, the script, its tests and sample inputs. In this version a script must be Python and declare `"network": false`.
-- Tests: `python3 -I -m unittest discover -s tests -t tests` (controller, gatekeeper, kintsugi), `tests/box-invariants.sh` and `tests/agent-invariants.sh` (need Docker). CI runs all three, plus blocking image scans of the box and the gatekeeper: `.github/workflows/pride-locks.yml`.
+- Tests: `python3 -I -m unittest discover -s tests -t tests` (controller, sign-offs, gatekeeper, kintsugi; the OpenSSH tests are skipped where `ssh-keygen` is missing), `tests/box-invariants.sh` and `tests/agent-invariants.sh` (need Docker). CI runs all three, plus blocking image scans of the box and the gatekeeper: `.github/workflows/pride-locks.yml`.
 - No image is pushed by CI. Publishing the box is slice 4 and needs a release decision. The agent image is never published.
-- Why: [DECISION-018](../../docs/decisions/DECISION-018.md) (the slices) and [DECISION-019](../../docs/decisions/DECISION-019.md) (the agent and the gatekeeper).
+- Why: [DECISION-018](../../docs/decisions/DECISION-018.md) (the slices) [DECISION-019](../../docs/decisions/DECISION-019.md) (the agent and the gatekeeper) and [DECISION-020](../../docs/decisions/DECISION-020.md) (signed sign-offs).
