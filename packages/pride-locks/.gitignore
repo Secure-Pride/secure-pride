@@ -1,0 +1,5 @@
+# Your files stay on your machine.
+inbox/*
+outbox/*
+!inbox/.gitkeep
+!outbox/.gitkeep

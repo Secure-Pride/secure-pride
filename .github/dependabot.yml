@@ -57,6 +57,22 @@ updates:
       prefix: "chore"
       include: "scope"
 
+  # pride-locks base image (packages/pride-locks/Dockerfile, pinned by digest)
+  - package-ecosystem: "docker"
+    directory: "/packages/pride-locks"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "America/New_York"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "automated"
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
   # GitHub Actions — pinned by SHA; Dependabot keeps the pins and comments current
   - package-ecosystem: "github-actions"
     directory: "/"
