@@ -5,6 +5,7 @@
 !scripts/
 !gatekeeper/gatekeeper.py
 !gatekeeper/kintsugi.py
+!gatekeeper/redact.py
 !gatekeeper/policy.toml
 !gatekeeper/LICENSE-kintsugi
 !agent/claude-pin.json
