@@ -55,7 +55,7 @@ rm -f inbox/private-sample.eml
 
 echo "== 5. a kept script runs only with a signed sign-off"
 command -v ssh-keygen >/dev/null || fail "ssh-keygen is needed on the host for this step"
-T=tests/.box-test                  # test-owned scratch; never your kept/ or sign-offs/
+T=./tests/.box-test                # test-owned scratch; never your kept/ or sign-offs/
 rm -rf "$T"
 mkdir -p "$T/drafts/scripts" "$T/reviews" "$T/kept" "$T/sign-offs"
 chmod 0777 "$T/reviews"

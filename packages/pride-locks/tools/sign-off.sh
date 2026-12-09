@@ -14,7 +14,8 @@
 # prints the line to add and stops. Never overwrites a file.
 #
 # Folders can be moved with PRIDE_LOCKS_DRAFTS, PRIDE_LOCKS_REVIEWS,
-# PRIDE_LOCKS_KEPT and PRIDE_LOCKS_SIGN_OFFS (relative to packages/pride-locks).
+# PRIDE_LOCKS_KEPT and PRIDE_LOCKS_SIGN_OFFS. Start each with ./ or /, because
+# Docker Compose reads a bare name like kept as a named volume, not a folder.
 set -euo pipefail
 
 NAMESPACE="pride-locks"
