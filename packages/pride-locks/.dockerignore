@@ -1,0 +1,7 @@
+# Only the Dockerfile, lock/ and scripts/ belong in the image.
+*
+!Dockerfile
+!lock/
+!scripts/
+**/__pycache__
+**/*.pyc

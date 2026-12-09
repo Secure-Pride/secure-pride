@@ -1,0 +1,28 @@
+# pride-locks: one compose file, one job at a time. See README.md.
+#
+#   docker compose run --rm lock check-box
+#   docker compose run --rm lock run phish-check
+#   docker compose run --rm lock review phish-check
+#
+# Every line under "lock" is part of the lock. Removing one weakens it, and
+# the lock refuses to run a job when its own checks fail.
+services:
+  lock:
+    image: ${PRIDE_LOCKS_IMAGE:-pride-locks:local}
+    build: .
+    # On Linux, set these to your own user and group ids (see README.md) so
+    # the files in ./outbox belong to you. Never 0: the lock refuses root.
+    user: "${PRIDE_LOCKS_UID:-10001}:${PRIDE_LOCKS_GID:-10001}"
+    network_mode: none            # no network at all, not even DNS
+    read_only: true               # system files can't be changed
+    cap_drop: [ALL]               # no extra Linux powers
+    security_opt:
+      - no-new-privileges:true    # can't gain powers later
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: 1.0
+    tmpfs:
+      - /work:size=64m,mode=1777  # scratch space, wiped when the job ends
+    volumes:
+      - ./inbox:/inbox:ro         # what the job reads; it can't change it
+      - ./outbox:/outbox          # the only place the job's results survive

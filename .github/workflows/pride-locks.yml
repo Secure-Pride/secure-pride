@@ -1,0 +1,62 @@
+name: pride-locks
+
+# Builds the pride-locks image and proves the lock holds. Never pushes an
+# image: publishing waits for a release decision (see DECISION-018).
+on:
+  pull_request:
+    paths:
+      - 'packages/pride-locks/**'
+      - '.github/workflows/pride-locks.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/pride-locks/**'
+      - '.github/workflows/pride-locks.yml'
+  schedule:
+    - cron: '0 7 * * 1'   # weekly: catch new CVEs in the base image
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pride-locks-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: packages/pride-locks
+
+jobs:
+  lock:
+    name: Tests, box invariants and image scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Controller tests (host)
+        run: python3 -I -m unittest discover -s tests -t tests -v
+
+      - name: phish-check tests (host)
+        working-directory: packages/pride-locks/scripts/phish-check
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -I -m unittest discover -s . -t . -p 'test_*.py' -v
+
+      - name: Shell lint
+        run: shellcheck tests/box-invariants.sh
+
+      - name: Build image
+        run: docker compose build
+
+      - name: Box invariants (locked passes, unlocked refuses, review passes)
+        run: tests/box-invariants.sh
+
+      - name: Trivy vulnerability scan (blocking)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: pride-locks:local
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true

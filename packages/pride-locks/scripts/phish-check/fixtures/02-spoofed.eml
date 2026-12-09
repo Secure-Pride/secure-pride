@@ -1,0 +1,13 @@
+Authentication-Results: mx.example.org; spf=softfail smtp.mailfrom=example.net; dkim=none; dmarc=fail header.from=example.net
+From: "billing@example.org" <alerts@example.net>
+Reply-To: payments@example.com
+To: team@example.org
+Subject: Urgent: your donation account is locked
+Message-ID: <spoof-1@example.net>
+Date: Mon, 07 Dec 2026 10:05:00 -0500
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<p>Your account is locked. Unlock it at <a href="https://login.example.net/verify">https://www.example.org/account</a>.</p>
+<p>Or use the backup page: <a href="http://192.0.2.10/unlock">unlock page</a>.</p>
+<p>Help: <a href="https://xn--exmple-cua.org/help">help center</a></p>
