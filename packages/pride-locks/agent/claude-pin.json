@@ -1,0 +1,14 @@
+{
+  "comment": "Claude Code native build, pinned. Bump by hand: copy version and the dist.integrity of each platform package from the npm registry. Never published in an image (the binary is not ours to redistribute).",
+  "version": "2.1.337",
+  "platforms": {
+    "amd64": {
+      "package": "@anthropic-ai/claude-code-linux-x64",
+      "integrity": "sha512-Wce/AADPVSsX4txVsbtajQ8dHgqUZo5JP6DskT91BUHEMsnzlO4oodZMXpc8skllMfIdj6s3sd6ClGQ6ebnOAg=="
+    },
+    "arm64": {
+      "package": "@anthropic-ai/claude-code-linux-arm64",
+      "integrity": "sha512-qsDicYqT3y0KDVh2mIJ0fqRDC/We1cHG9dPAEcL4lf0VqnETKIQT1BBePi0VzP75EbcROI0sZckPNVsDKIn2Mg=="
+    }
+  }
+}

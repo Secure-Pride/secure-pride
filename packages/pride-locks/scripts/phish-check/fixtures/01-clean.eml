@@ -1,0 +1,10 @@
+Authentication-Results: mx.example.org; spf=pass smtp.mailfrom=example.org; dkim=pass header.d=example.org; dmarc=pass header.from=example.org
+From: Volunteer Desk <volunteers@example.org>
+To: team@example.org
+Subject: Shift schedule for Saturday
+Message-ID: <clean-1@example.org>
+Date: Mon, 07 Dec 2026 10:00:00 -0500
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<p>Hi all, the Saturday schedule is on <a href="https://www.example.org/schedule">www.example.org/schedule</a>.</p>

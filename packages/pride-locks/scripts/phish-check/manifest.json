@@ -1,0 +1,14 @@
+{
+  "name": "phish-check",
+  "version": "0.1.0",
+  "language": "python",
+  "entry": "phish_check.py",
+  "tests": "test_phish_check.py",
+  "fixtures": "fixtures",
+  "network": false,
+  "purpose": "Reads saved emails (.eml files) and lists the warning signs of phishing in each one, in plain language.",
+  "inputs": "Email files saved as .eml, placed in the inbox folder. Most mail apps can save or export a message this way.",
+  "outputs": "report.md (plain language) and report.json (the same findings, for other tools) in outbox/phish-check/.",
+  "touches": "Reads the inbox folder only. Writes two files to its outbox folder. Opens no links, sends nothing, needs no internet.",
+  "limits": "It flags warning signs; it can't prove a message is safe. It compares the last two parts of a domain, so look-alike domains under country endings such as .co.uk can be missed."
+}
