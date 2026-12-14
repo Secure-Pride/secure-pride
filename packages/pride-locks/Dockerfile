@@ -12,7 +12,7 @@
 #               your own machine only: never push it to a public registry,
 #               because the Claude Code binary is not ours to redistribute.
 
-FROM python:3.15-slim@sha256:41ffdbb4535cfbbf0217721cee1e491b961b3e72f2bd53b5504317a11f3ad381 AS base
+FROM python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS base
 
 LABEL org.opencontainers.image.title="pride-locks" \
       org.opencontainers.image.description="A locked box where one job runs with no network and leaves reviewed, reusable scripts." \
