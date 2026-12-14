@@ -2,7 +2,7 @@
 
 A locked box for one job. You put files in one folder. The job reads them with no internet and can't change anything else. Results land in another folder. Each job is a plain script that has passed a review you can read.
 
-> **Version 0.1.0, slice 1 of the plan.** This slice is the box, the review step and one useful script. An AI agent inside the box comes in slice 2. See [What comes next](#what-comes-next).
+> **Version 0.1.0, slice 3b of the plan.** Slice 1 is the box, the review step and one useful script. Slice 2 adds an AI agent that writes new scripts inside its own box. Slice 3 makes a person's signed sign-off the only way a new script can run. Slice 3b takes keys and card numbers out of what the agent sends to the AI provider. See [What comes next](#what-comes-next).
 
 ## What you get today
 
@@ -11,6 +11,7 @@ A locked box for one job. You put files in one folder. The job reads them with n
 | The box | Runs one job with no network, no admin rights and read-only system files. It checks this itself and refuses to run if any check fails. |
 | `phish-check` | Reads saved emails and lists the warning signs of phishing in each one, in plain language. |
 | The review step | Tests a script, checks it has no network code and no passwords or keys in it, runs it twice to prove it gives the same result, and writes a review sheet a person signs off. |
+| Agent mode (optional) | An AI agent (Claude Code) writes a new script for a job you describe. It works in its own locked box. Its only way out is a gatekeeper that holds your AI key and stops the job at set limits. See [Use the agent](#use-the-agent-optional). |
 
 ## Before you start
 
@@ -19,7 +20,7 @@ You need **Docker** with **Docker Compose** on the computer that will run the bo
 - Windows or Mac: install [Docker Desktop](https://docs.docker.com/desktop/).
 - Linux: install [Docker Engine](https://docs.docker.com/engine/install/) and its Compose plugin.
 
-You don't need a security engineer, an AI account or any internet access once the box is built.
+You don't need a security engineer, an AI account or any internet access once the box is built. Agent mode is the one exception: it needs an Anthropic API key and internet access for the gatekeeper.
 
 ## Set it up
 
@@ -69,6 +70,78 @@ This writes `outbox/review/phish-check.md`. The sheet says what the script claim
 
 A script you keep should pass every automatic check **and** have a person tick the checklist.
 
+## Keep a script with a signed sign-off
+
+A script the agent wrote can only run in the box once a person signs for it. The signature covers the exact files you reviewed. If any file changes later, the script stops running until someone reviews and signs it again.
+
+You need an SSH key. Many people already have one at `~/.ssh/id_ed25519`. If you don't, make one with `ssh-keygen -t ed25519`.
+
+1. **Review it.** `docker compose run --rm review review-new NAME`. When every check passes, this also writes `reviews/NAME.sign-off.json`, the statement you sign.
+2. **Read the script and tick the checklist** in `reviews/NAME.md`.
+3. **Sign it, on your own computer:**
+
+   ```bash
+   tools/sign-off.sh keep NAME ~/.ssh/id_ed25519
+   ```
+
+   The first time, it stops and prints one line for `sign-offs/allowed_signers`. That file lists whose signatures the box accepts. Check the line, put your name or email at the start, add it to the file, and run the command again.
+4. **Run it:** `docker compose run --rm lock run NAME`. Run `docker compose run --rm lock list` to see which kept scripts may run and why.
+
+**Change your mind?** `tools/sign-off.sh revoke sign-offs/FILE-keep.json ~/.ssh/id_ed25519` signs a revoke. Nothing is deleted: the keep stays on record, and the revoke wins.
+
+**Keep these safe.** `kept/` holds the scripts and `sign-offs/` holds the signed statements. Back both up. Only people you trust should be able to change `sign-offs/allowed_signers`, because it decides whose signatures count. Your private key never goes in either folder.
+
+The scripts that come with pride-locks, such as `phish-check`, don't need a sign-off. They are reviewed in this project and built into the box.
+
+## Use the agent (optional)
+
+The agent writes a new script for you. It never runs your real files. You review its script and sign for it, then use it in the box.
+
+**What it can see.** Only two folders: `task` (what you give it) and `drafts` (what it makes). It can't see `inbox`, `outbox` or anything else of yours.
+
+**What leaves your computer.** Anything in `task`, and whatever the agent writes, can be sent to Anthropic, the AI provider. Put no real names, emails or private details in `task`. Use made-up examples.
+
+1. **Give the gatekeeper your key.** Create a file called `model_api_key` in the `secrets` folder. Put your Anthropic API key in it, on one line, and nothing else. Never share or commit this file. On Linux, make it readable only by you:
+
+   ```bash
+   chmod 600 secrets/model_api_key
+   ```
+
+2. **Build the agent's boxes.** This downloads Claude Code and checks its fingerprint.
+
+   ```bash
+   docker compose --profile agent build
+   ```
+
+3. **Describe the job.** Write what you need in `task/TASK.md`, in plain words. For example: "Write a script that lists every link in a saved web page."
+4. **Run the agent.**
+
+   ```bash
+   docker compose --profile agent run --rm agent
+   ```
+
+   The agent puts its script in `drafts/scripts/NAME` and its notes in `drafts/answer.md`.
+5. **Review the draft.** Use the name the agent gave you.
+
+   ```bash
+   docker compose run --rm review review-new NAME
+   ```
+
+   The review sheet lands in `reviews/NAME.md`. The review box can't see your `inbox`, and it can't change the draft. To use the script, [keep it with a signed sign-off](#keep-a-script-with-a-signed-sign-off).
+6. **Stop the gatekeeper** when you're done.
+
+   ```bash
+   docker compose --profile agent down
+   ```
+
+**Limits.** The gatekeeper counts every call to the AI provider. If a job goes over a limit, it stops everything and writes down why in `journal/breaks.jsonl`. Every call it passed on is listed in `journal/requests.jsonl`, with its size but not its content. The limits are in `gatekeeper/policy.toml`. Read the journal before you raise one: the limit usually caught something real.
+
+**Redaction.** Before a call leaves, the gatekeeper takes out API keys, tokens, private keys and card numbers. It puts a marker like `[redacted:credentials]` in their place, so the agent can still finish the job. The journal counts what was taken out but never keeps the values. You can also take out email addresses: add `"email-addresses"` to `groups` in the `[redaction]` part of `gatekeeper/policy.toml`. It's off by default because a phishing checker needs to see them.
+
+Redaction only finds things that look like a key or a card. It can't spot private facts written in plain words, such as someone's health, gender or sexual orientation. Keep files like that out of the agent's task folder.
+
+**Keep the agent image to yourself.** The agent image contains Claude Code, which isn't ours to share. Never push it to a public registry.
+
 ## See the box hold
 
 To check that the box refuses to run when it isn't locked, run the test script:
@@ -77,7 +150,9 @@ To check that the box refuses to run when it isn't locked, run the test script:
 tests/box-invariants.sh
 ```
 
-It starts the box once with its lock settings and three times without: twice with none, once as admin. Jobs must run only in the first case.
+It starts the box once with its lock settings and three times without: twice with none, once as admin. Jobs must run only in the first case. It also reviews a draft the way `review-new` does. Then it keeps a copy of `phish-check` with a throwaway key and shows it refused while unsigned, after a file changes and after a revoke.
+
+For agent mode, `tests/agent-invariants.sh` does the same with a stand-in AI service and a test key. It checks four things. The agent's box has no way out but the gatekeeper. The AI service gets the gatekeeper's key, never the agent's. A test key in a call arrives as a marker and never reaches the journal. A limit stops everything.
 
 ## What the lock settings do
 
@@ -100,20 +175,30 @@ Every setting is in `compose.yaml`, with a comment on each line.
 - **`FAIL: not root`**: the box was started as admin. On Linux, repeat step 2 of the setup as your normal user, not as root.
 - **`Permission denied` writing to `outbox`**: on Linux, repeat step 2 of the setup, then run the job again.
 - **`no script called ...`**: run `docker compose run --rm lock list` to see the scripts in this box.
+- **`dependency failed to start`** in agent mode: the gatekeeper didn't start. Run `docker compose --profile agent logs gatekeeper`. It names the problem, for example a missing key file.
+- **`The gatekeeper didn't send this request`** (a 400 error): the call couldn't be checked for secrets, so it wasn't sent. Read `journal/breaks.jsonl` for the reason.
+- **The agent stops with a 503 error**: a limit was reached. Read `journal/breaks.jsonl`, then run `docker compose --profile agent down` to reset the gatekeeper.
+- **`won't run: not signed`**, **`changed`** or **`revoked`**: the kept script has no valid sign-off for its current files. Review it again and sign it (see [Keep a script](#keep-a-script-with-a-signed-sign-off)).
+- **`signature doesn't check out against allowed_signers`**: the key that signed isn't listed in `sign-offs/allowed_signers`, or the statement was changed after signing.
+- **`kept scripts need the box's own user`**: you set `PRIDE_LOCKS_UID` to your own user id. Kept scripts must run as the box's user for now. Leave `PRIDE_LOCKS_UID` and `PRIDE_LOCKS_GID` unset for that run.
 
 ## What comes next
 
 Each slice builds on the one before and ships on its own.
 
-1. **Slice 1 (this one):** the box, the review step, `phish-check`.
-2. **Slice 2:** an AI agent inside the box that writes scripts into the outbox. A small gatekeeper is its only way out. The gatekeeper allows one address, the AI provider's. It holds the API key, so the agent never sees it. It stops the job when the job goes over set limits, and writes down why. It reuses an existing breaker module (kintsugi, MIT licence).
-3. **Slice 3:** stronger review. Each kept script gets a signed sign-off. Tiers set what a script may touch. Private details are removed from what goes to the AI provider. Design ideas come from the praxis-aegis policy gateway.
-4. **Slice 4:** a published, signed image, so organizations don't have to build the box themselves.
+1. **Slice 1 (done):** the box, the review step, `phish-check`.
+2. **Slice 2 (done):** an AI agent inside its own box that writes draft scripts. A small gatekeeper is its only way out. The gatekeeper allows one address, the AI provider's. It holds the API key, so the agent never sees it. It stops the job when the job goes over set limits, and writes down why. It reuses an existing breaker module (kintsugi, MIT licence).
+3. **Slice 3 (done):** a signed sign-off. A script the agent wrote runs only after a person signs for its exact files with their SSH key, and a signed revoke stops it again.
+4. **Slice 3b (this one):** keys, tokens and card numbers are taken out of what goes to the AI provider. Tiers for what a script may touch come once scripts can touch more than their own folders. Design ideas come from the praxis-aegis policy gateway.
+5. **Slice 4:** a published, signed image, so organizations don't have to build the box themselves.
 
 ## For maintainers
 
-- Controller: `lock/run.py`. Standard library only.
+- Controller: `lock/run.py`, with sign-off checks in `lock/signoff.py`. Standard library only; signatures are checked by OpenSSH's `ssh-keygen -Y verify` (namespace `pride-locks`).
+- Sign-off helper: `tools/sign-off.sh`, run on the reviewer's machine. Never overwrites a file.
+- Gatekeeper: `gatekeeper/gatekeeper.py`, `gatekeeper/redact.py` and `gatekeeper/kintsugi.py` (adapted from mazze93/ollama-vault-rag, MIT; notice in `gatekeeper/LICENSE-kintsugi`). Standard library only.
+- Agent: Claude Code, pinned by version and sha512 in `agent/claude-pin.json` and fetched at build time by `agent/fetch_claude.py`. Its rules are in `agent/instructions.md`. Bump the pin by hand.
 - Scripts: `scripts/<name>/` with `manifest.json`, the script, its tests and sample inputs. In this version a script must be Python and declare `"network": false`.
-- Tests: `python3 -I -m unittest discover -s tests -t tests` (controller) and `tests/box-invariants.sh` (needs Docker). CI runs both, plus a blocking image scan: `.github/workflows/pride-locks.yml`.
-- The image is never pushed by CI. Publishing is slice 4 and needs a release decision.
-- Why this lives here: [DECISION-018](../../docs/decisions/DECISION-018.md).
+- Tests: `python3 -I -m unittest discover -s tests -t tests` (controller, sign-offs, gatekeeper, redaction, kintsugi; the OpenSSH tests are skipped where `ssh-keygen` is missing), `tests/box-invariants.sh` and `tests/agent-invariants.sh` (need Docker). CI runs all three, plus blocking image scans of the box and the gatekeeper: `.github/workflows/pride-locks.yml`.
+- No image is pushed by CI. Publishing the box is slice 4 and needs a release decision. The agent image is never published.
+- Why: [DECISION-018](../../docs/decisions/DECISION-018.md) (the slices), [DECISION-019](../../docs/decisions/DECISION-019.md) (the agent and the gatekeeper), [DECISION-020](../../docs/decisions/DECISION-020.md) (signed sign-offs) and [DECISION-021](../../docs/decisions/DECISION-021.md) (redaction).

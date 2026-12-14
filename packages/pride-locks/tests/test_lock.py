@@ -103,11 +103,145 @@ class ReviewCheckTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertFalse(lock.same_output_twice(Path(tmp), Path(tmp)).passed)
 
+    def test_review_fingerprints_the_files_before_running_them(self) -> None:
+        """Regression: the review once hashed after running the tests, so the
+        bytecode Python left behind changed the fingerprint and a fresh copy
+        of the same script could never match its own sign-off."""
+        import shutil
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            pristine = tmp_path / "pristine" / "phish-check"
+            shutil.copytree(PACKAGE / "scripts" / "phish-check", pristine,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+            reviewed = tmp_path / "work" / "phish-check"
+            shutil.copytree(pristine, reviewed)
+            with mock.patch.object(lock, "WORK", tmp_path / "work"):
+                self.assertEqual(lock.review(reviewed, tmp_path / "out"), 0)
+            statement = json.loads((tmp_path / "out" / "phish-check.sign-off.json").read_text())
+            pristine_digest = lock.signoff.tree_digest(lock.file_hashes(pristine))
+            self.assertEqual(statement["tree_sha256"], pristine_digest)
+            self.assertFalse(list(reviewed.rglob("__pycache__")), "the review left bytecode behind")
+
     def test_review_sheet_says_a_person_decides(self) -> None:
         sheet = lock.review_sheet(GOOD_MANIFEST, [lock.Check("x", True, "ok")], [("demo.py", "ab" * 32)])
         self.assertIn("A person still decides", sheet)
         self.assertIn("ab" * 32, sheet)
 
 
+
+ROUTE_V4_HEADER = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\tMTU\tWindow\tIRTT\n"
+LO_UNREACHABLE_V6 = "00000000000000000000000000000000 00 00000000000000000000000000000000 00 00000000000000000000000000000000 ffffffff 00000001 00000000 00200200       lo\n"
+
+
+class AgentBoxTests(unittest.TestCase):
+    def test_default_route_is_found(self) -> None:
+        default = ROUTE_V4_HEADER + "eth0\t00000000\t010011AC\t0003\t0\t0\t0\t00000000\t0\t0\t0\n"
+        self.assertTrue(lock.has_default_route(default, ""))
+
+    def test_private_network_only_has_no_route_out(self) -> None:
+        private = ROUTE_V4_HEADER + "eth0\t000012AC\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n"
+        self.assertFalse(lock.has_default_route(private, LO_UNREACHABLE_V6))
+        self.assertFalse(lock.has_default_route("", ""))
+
+    def test_ipv6_default_route_is_found(self) -> None:
+        v6 = LO_UNREACHABLE_V6.replace("lo", "eth0")
+        self.assertTrue(lock.has_default_route(ROUTE_V4_HEADER, v6))
+
+    def test_credentials_in_the_box_are_found(self) -> None:
+        self.assertEqual(lock.credentials_in({"ANTHROPIC_API_KEY": lock.PLACEHOLDER_KEY}), [])
+        self.assertEqual(lock.credentials_in({}), [])
+        self.assertEqual(
+            lock.credentials_in({"ANTHROPIC_API_KEY": "real", "CLAUDE_CODE_OAUTH_TOKEN": "t"}),
+            ["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
+        )
+
+    def test_agent_command_keeps_the_agent_narrow(self) -> None:
+        command = lock.agent_command(12)
+        self.assertIn("--bare", command)
+        self.assertEqual(command[command.index("--permission-mode") + 1], "dontAsk")
+        self.assertEqual(command[command.index("--max-turns") + 1], "12")
+        self.assertIn("Bash(python3 *)", command)
+        self.assertNotIn("Bash", command[command.index("--allowedTools") + 1:command.index("--disallowedTools")])
+        self.assertNotIn("--dangerously-skip-permissions", command)
+        self.assertNotIn("bypassPermissions", command)
+
+    def test_parse_max_turns(self) -> None:
+        self.assertEqual(lock.parse_max_turns([]), lock.DEFAULT_MAX_TURNS)
+        self.assertEqual(lock.parse_max_turns(["--max-turns", "5"]), 5)
+        for bad in (["--max-turns"], ["--max-turns", "0"], ["--max-turns", "999"], ["--turns", "5"], ["--max-turns", "-1"]):
+            with self.subTest(args=bad), self.assertRaises(ValueError):
+                lock.parse_max_turns(bad)
+
+    def test_snapshot_copies_plain_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            make_script(root / "candidates")
+            copy = lock.snapshot_candidate("demo", candidates=root / "candidates", work=root / "work")
+            self.assertEqual(copy, root / "work" / "candidates" / "demo")
+            self.assertEqual((copy / "demo.py").read_text(), "print('hi')\n")
+
+    def test_snapshot_refuses_links(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            script_dir = make_script(root / "candidates")
+            (script_dir / "fixtures" / "passwd").symlink_to("/etc/passwd")
+            with self.assertRaisesRegex(ValueError, "links"):
+                lock.snapshot_candidate("demo", candidates=root / "candidates", work=root / "work")
+
+    def test_snapshot_refuses_bad_names(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValueError):
+            lock.snapshot_candidate("../etc", candidates=Path(tmp), work=Path(tmp))
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class KeptScriptTests(unittest.TestCase):
+    """run_kept: the copy that runs is the copy checked, and nothing runs
+    without a sign-off. Signature checking itself is in test_signoff.py."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self.saved = {k: getattr(lock, k) for k in ("LIBRARY", "KEPT", "WORK", "read_sign_offs", "run_script")}
+        lock.LIBRARY, lock.KEPT, lock.WORK = root / "library", root / "kept", root / "work"
+        for folder in (lock.LIBRARY, lock.KEPT, lock.WORK):
+            folder.mkdir()
+        self.script = make_script(lock.KEPT)
+        self.ran = []
+        lock.run_script = lambda script_dir, *_: self.ran.append(script_dir) or subprocess_ok()
+
+    def tearDown(self):
+        for key, value in self.saved.items():
+            setattr(lock, key, value)
+        self._tmp.cleanup()
+
+    def sign_offs(self, decision: str, script_dir: Path):
+        digest = lock.signoff.tree_digest(lock.file_hashes(script_dir))
+        return [lock.signoff.SignOff("1.json", "reviewer", decision, "demo", "0.0.1", digest)]
+
+    def test_unsigned_kept_script_does_not_run(self):
+        lock.read_sign_offs = lambda: ([], [])
+        self.assertEqual(lock.run_kept("demo"), 1)
+        self.assertEqual(self.ran, [])
+
+    def test_signed_kept_script_runs_from_the_scratch_copy(self):
+        lock.read_sign_offs = lambda: (self.sign_offs("keep", self.script), [])
+        self.assertEqual(lock.run_kept("demo"), 0)
+        self.assertEqual(self.ran, [lock.WORK / "kept" / "demo"])
+
+    def test_revoked_kept_script_does_not_run(self):
+        lock.read_sign_offs = lambda: (self.sign_offs("keep", self.script) + self.sign_offs("revoke", self.script), [])
+        self.assertEqual(lock.run_kept("demo"), 1)
+
+    def test_kept_script_cannot_take_a_library_name(self):
+        make_script(lock.LIBRARY)
+        lock.read_sign_offs = lambda: (self.sign_offs("keep", self.script), [])
+        with self.assertRaisesRegex(ValueError, "library script"):
+            lock.run_kept("demo")
+
+
+def subprocess_ok():
+    import subprocess
+    return subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="")
