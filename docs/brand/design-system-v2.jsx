@@ -10,6 +10,13 @@ import { useState, useEffect, useRef } from "react";
    (Secure-Pride/secure-pride-design), which is the source of truth for the
    design language. If the two disagree, that repo is correct and this
    file is a bug — see its docs/journal/ for migration history.
+
+   2026-12-16, DECISION-022: this file is a mirror of the design library's
+   archive v2.0.0, not the main design system. The main system is what
+   securepride.org renders: docs/brand/design-system.md. Its brass role
+   names differ from the values below; see
+   docs/brand/archive/design-securepride-org/README.md before pulling any
+   token or component from here. The paragraph above is kept as written.
    ═══════════════════════════════════════════════════════════════ */
 
 // ─── DESIGN TOKENS ──────────────────────────────────────────

@@ -33,6 +33,8 @@ Fire opal never sets text on porcelain (2.6:1). It fills buttons under charcoal 
 
 Charcoal is the only raw value not yet in the upstream catalog. Propose it to `design.securepride.org` before treating it as shared.
 
+> 2026-12-16, DECISION-022: superseded. design.securepride.org is a contained library, not an upstream, so charcoal is the main system's own token and needs no upstream proposal. The sentence above is kept as written.
+
 ## Gem per page
 
 The navigation is *yobitsugi*: shards from different vessels joined by one gold seam.
