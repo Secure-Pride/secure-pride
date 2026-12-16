@@ -6,8 +6,13 @@
  * Shape: a Playwright function `async ({ page }) => result`, the form that
  * Cloudflare Browser Rendering's "Dynamic Script" endpoint runs
  * (POST /accounts/{account_id}/browser-rendering/script with
- * { library: "playwright", code: <this file's function> }). It also runs under
- * a local Playwright: `const result = await measure({ page })`.
+ * { library: "playwright", code: <this file's function> }).
+ *
+ * The file is deliberately one bare function expression, not a module, so it
+ * can be sent as `code` unchanged. That is why linters report the top-level
+ * expression as having no effect. To run it under a local Playwright:
+ *   const measure = (0, eval)(fs.readFileSync(path, 'utf8'));
+ *   const result = await measure({ page });
  *
  * Used for docs/brand/design-system.md v1.0.0 (2026-12-16, DECISION-022).
  */
