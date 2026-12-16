@@ -41,7 +41,7 @@ headings, not Rajdhani.
 | # | Point | Main site (live) | Design library | Consequence |
 |---|---|---|---|---|
 | 1 | Brass role names | `--sp-brass-light` `#e2b25b`, `-mid` `#8a5f1e`, `-highlight` `#f5d07a`, `-dark` `#4a341a` | v2 renames: light `#f5d07a`, mid `#e2b25b`, highlight `#ffe8b8`, dark `#6a4a1c` | Gold text on porcelain uses `--sp-brass-mid`: 4.81:1 now, 1.67:1 under v2. Importing v2 tokens by name breaks AA on the home page. |
-| 2 | Display face | Shippori Mincho B1 800 for every `h1`, `h2`, `h3` | Orbitron display, Rajdhani headings | Orbitron is declared in the main bundle and never loads. |
+| 2 | Display face | Shippori Mincho B1 800 for page titles, section `h2` and card titles; headings inside `.k-prose` and `.tile` (`h3`) are Inter 600 | Orbitron display, Rajdhani headings | Orbitron is declared in the main bundle and never loads. |
 | 3 | Ground | Charcoal `#1a191d` and porcelain `#f0ede8` | v1: indigo-void dark-first (`--sp-bg` `#0a0a1a`); v2.1 homepage proposes `--sp-charcoal` | The design library is catching up to the main site, not leading it. |
 | 4 | Glow | No served stylesheet references `--glow-*` | v1 glows softer (10 px / 0.22) than main `tokens.css` (20 px / 0.4) | Harmless today; a pulled component with glow would render brighter than it did on the design site. |
 | 5 | Tokens | 69 `--sp-*` declared, 33 referenced by served CSS | v2 adds `--sp-cell-bg`, `--sp-frosted`, `--sp-rule-text`, `--sp-steel` | A v2 component using those renders with missing values. |

@@ -46,11 +46,25 @@ def read_manifest(manifest_path: str) -> dict:
 
 
 def blob(repo: str, revision: str, path: str):
-    """Return the file's bytes at a revision, or None when git has no such file."""
-    result = subprocess.run(
-        ["git", "-C", repo, "show", f"{revision}:project{path}"], capture_output=True
+    """Return the file's bytes at a revision, or None when git has no such file.
+
+    Absence is decided by `git ls-tree`, not by `git show` failing, so a blob
+    that is listed but unreadable (corrupt object, missing pack) stops the run
+    with git's own error instead of being reported as "not in git".
+    """
+    spec = f"project{path}"
+    listed = subprocess.run(
+        ["git", "-C", repo, "ls-tree", "--name-only", revision, "--", spec],
+        capture_output=True, text=True,
     )
-    return result.stdout if result.returncode == 0 else None
+    if listed.returncode != 0:
+        sys.exit(f"git ls-tree failed for {revision}: {listed.stderr.strip()}")
+    if listed.stdout.strip() != spec:
+        return None
+    shown = subprocess.run(["git", "-C", repo, "show", f"{revision}:{spec}"], capture_output=True)
+    if shown.returncode != 0:
+        sys.exit(f"git could not read {spec} at {revision}: {shown.stderr.decode(errors='replace').strip()}")
+    return shown.stdout
 
 
 def compare(repo: str, deployed: dict, revision: str) -> dict:

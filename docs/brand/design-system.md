@@ -86,6 +86,7 @@ JetBrains Mono. Nothing else loads.
 | Statement: page `h1` | Shippori Mincho B1 800 | 64 px, line 69.12 px, tracking −0.96 px |
 | Section `h2` | Shippori Mincho B1 800 | 34.56 px, line 39.74 px |
 | Card title `h3` | Shippori Mincho B1 800 | 19.2 px |
+| Prose and tile heading (`.k-prose h3`, `.tile h3`) | Inter 600 | 1.2rem, line 1.35, no tracking (from `site-content.css`; not in the nine-route measurement) |
 | Route word (outlined) | Rajdhani 700, uppercase | 160 px, transparent fill, 1.25 px stroke in the page gem |
 | Navigation | Rajdhani 600, uppercase | 14.72 px, tracking 1.47 px |
 | Labels, table heads | Rajdhani 600, uppercase | 12.48 px, tracking 2.0 px, in `--gem-on-light` |
