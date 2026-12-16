@@ -114,7 +114,11 @@ library in place with pins, a manifest and a pull procedure.** Chosen.
 ## Validation
 
 - `npm run check` passes (token guards, Astro build, `tsc --noEmit`).
-- `dist/` built from this branch and from `main` compared file by file.
+- `dist/` built from this branch (`d7083dc`) and from `main` (`8023c92`) at the
+  same path: all 179 files byte-identical (SHA-256). Built at different paths,
+  three tool pages differ only in Astro's `astro-island uid`, which follows the
+  build path, not the source.
+- `npm test`: 23 files, 215 tests pass.
 - The measurement script re-run against all nine public routes reproduced the
   gem and type values in `design-system.md`.
 - `verify_pages_deployment.py` reproduces the 76 / 2 / 4 split for `8d4ff94`.
