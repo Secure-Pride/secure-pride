@@ -41,7 +41,7 @@ Option A, in `.github/workflows/pride-locks-release.yml`:
 ## Rationale
 
 - **Alignment with Secure Pride values:** an organization with no security engineer can get a locked box with one `docker pull` and check its origin with one command. Nothing about the box's behavior changes; it still runs with no network.
-- **Trade-offs accepted:** the Trivy scan covers the amd64 image only, since that is the one the runner can load; the arm64 image is built from the same pinned base and files. Two workflows run the same tests.
+- **Trade-offs accepted:** the Trivy scan covers the amd64 image only, since that is the one the runner can load; the arm64 image is built from the same pinned base and files. Two workflows run the same tests. The image build applies Debian's current security updates on top of the pinned base, so two builds of the same source a month apart can differ in those packages; the published image is fixed once pushed, and its SBOM lists exactly what is in it.
 - **Risks mitigated:** publishing the agent image by mistake (separate target and a guard), publishing from a branch (the main check), publishing a version the README doesn't describe (the version check), and an image nobody can trace (the signature, SBOM and provenance).
 - **Success criteria:** `cosign verify` succeeds against the published tag with the identity written in the README, the package is public, and the image has no `/opt/pride-locks/bin/claude`.
 

@@ -30,6 +30,14 @@ RUN python -m pip uninstall --yes --quiet pip \
  && rm -rf /usr/local/lib/python3.15/ensurepip /usr/local/bin/pip* /usr/local/bin/idle* \
  && ! python -c "import importlib.util as u, sys; sys.exit(0 if (u.find_spec('pip') or u.find_spec('setuptools')) else 1)"
 
+# Debian security fixes released after the pinned base was built. Trivy found
+# one in December 2026 (shadow-utils, the passwd and login.defs packages).
+# Upgrading here means every stage carries the fix, at the cost of the image
+# depending on the Debian mirror's state on the day it is built.
+RUN apt-get update \
+ && apt-get upgrade --yes --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # ── Fetch Claude Code (build-time only; nothing from here but the binary) ────
 FROM base AS fetch-claude
 ARG TARGETARCH
