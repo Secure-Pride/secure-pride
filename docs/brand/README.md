@@ -43,7 +43,26 @@ Supports Markdown with Secure Pride extensions:
 - Code: Apache 2.0
 - Documentation: CC BY 4.0
 
+## Design authority (December 2026, DECISION-022)
+
+The main design system is what securepride.org renders. Its record is
+[`design-system.md`](design-system.md), measured from the live site on
+2026-12-16 with [`tools/measure-live-styles.js`](tools/measure-live-styles.js).
+design.securepride.org is a contained component library, not an upstream:
+its versions, deployed file manifest, token collisions and pull procedure
+are in [`archive/design-securepride-org/`](archive/design-securepride-org/README.md).
+The pinned snapshot in `upstream/` stays and `npm run check:tokens` still
+guards it; it is now read as a pin of the library's v1.0.0.
+
+Two lines in the October section below no longer match the live site and
+are kept as written for the record: headings render in Shippori Mincho B1,
+not Rajdhani, and the site does not follow the catalog as an upstream.
+See [DECISION-022](../decisions/DECISION-022.md).
+
 ## Public-site alignment (October 2026)
+
+> Superseded in part on 2026-12-16 by DECISION-022 (see the section above).
+> The text below is unchanged.
 
 The homepage uses the live catalog’s brass/indigo composition, Rajdhani
 headings, and Inter prose. Four brass roles now match the live CSS source.
