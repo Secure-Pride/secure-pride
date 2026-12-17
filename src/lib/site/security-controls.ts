@@ -134,10 +134,10 @@ export const CONTROL_GROUPS: readonly ControlGroup[] = [
         name: 'Signing and provenance',
         claim: 'Artifact signing and SLSA provenance where applicable',
         grade: 'partial',
-        evidence: 'release.yml asks the image build for SLSA provenance (provenance: mode=max). Images are not signed, and the step runs only on tagged releases; no release has run since it was added.',
+        evidence: 'release.yml asks the image build for SLSA provenance (provenance: mode=max), but the site image is not signed, and no release has run since the step was added. pride-locks-release.yml signs the pride-locks box image with cosign keyless signing; no signed image has been published yet.',
         probes: [
           { id: 'provenance-attested', expect: true },
-          { id: 'artifact-signing', expect: false },
+          { id: 'artifact-signing', expect: true },
         ],
       },
     ],

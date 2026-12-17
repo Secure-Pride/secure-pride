@@ -2,7 +2,7 @@
 
 A locked box for one job. You put files in one folder. The job reads them with no internet and can't change anything else. Results land in another folder. Each job is a plain script that has passed a review you can read.
 
-> **Version 0.1.0, slice 3b of the plan.** Slice 1 is the box, the review step and one useful script. Slice 2 adds an AI agent that writes new scripts inside its own box. Slice 3 makes a person's signed sign-off the only way a new script can run. Slice 3b takes keys and card numbers out of what the agent sends to the AI provider. See [What comes next](#what-comes-next).
+> **Version 0.1.0, slice 4 of the plan.** Slice 1 is the box, the review step and one useful script. Slice 2 adds an AI agent that writes new scripts inside its own box. Slice 3 makes a person's signed sign-off the only way a new script can run. Slice 3b takes keys and card numbers out of what the agent sends to the AI provider. Slice 4 publishes a signed, ready-made box you can download instead of building. See [What comes next](#what-comes-next).
 
 ## What you get today
 
@@ -45,6 +45,29 @@ You don't need a security engineer, an AI account or any internet access once th
    ```
 
    Every line should say `PASS`. If one says `FAIL`, stop and see [If something goes wrong](#if-something-goes-wrong).
+
+### Or download the ready-made box
+
+You can skip step 3 and download the box Secure Pride built and signed. Agent mode still needs step 3, because the agent box is never published.
+
+1. **Check the signature.** Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), then run:
+
+   ```bash
+   cosign verify ghcr.io/secure-pride/pride-locks:0.1.0 \
+     --certificate-identity https://github.com/Secure-Pride/secure-pride/.github/workflows/pride-locks-release.yml@refs/tags/pride-locks-v0.1.0 \
+     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+   ```
+
+   It should print `Verification for ghcr.io/secure-pride/pride-locks:0.1.0` and list the checks that passed. If it prints an error, don't use the image.
+2. **Download it and tell compose to use it.**
+
+   ```bash
+   docker pull ghcr.io/secure-pride/pride-locks:0.1.0
+   export PRIDE_LOCKS_IMAGE=ghcr.io/secure-pride/pride-locks:0.1.0
+   ```
+
+   On Windows PowerShell, use `$env:PRIDE_LOCKS_IMAGE = "ghcr.io/secure-pride/pride-locks:0.1.0"` for the second line.
+3. **Check the box is locked**, as in step 4 above. Run every command below in the same terminal, so compose keeps using the downloaded box.
 
 ## Check emails for phishing
 
@@ -189,8 +212,8 @@ Each slice builds on the one before and ships on its own.
 1. **Slice 1 (done):** the box, the review step, `phish-check`.
 2. **Slice 2 (done):** an AI agent inside its own box that writes draft scripts. A small gatekeeper is its only way out. The gatekeeper allows one address, the AI provider's. It holds the API key, so the agent never sees it. It stops the job when the job goes over set limits, and writes down why. It reuses an existing breaker module (kintsugi, MIT licence).
 3. **Slice 3 (done):** a signed sign-off. A script the agent wrote runs only after a person signs for its exact files with their SSH key, and a signed revoke stops it again.
-4. **Slice 3b (this one):** keys, tokens and card numbers are taken out of what goes to the AI provider. Tiers for what a script may touch come once scripts can touch more than their own folders. Design ideas come from the praxis-aegis policy gateway.
-5. **Slice 4:** a published, signed image, so organizations don't have to build the box themselves.
+4. **Slice 3b (done):** keys, tokens and card numbers are taken out of what goes to the AI provider. Tiers for what a script may touch come once scripts can touch more than their own folders. Design ideas come from the praxis-aegis policy gateway.
+5. **Slice 4 (this one):** a published, signed box image, so organizations don't have to build the box themselves. See [Or download the ready-made box](#or-download-the-ready-made-box).
 
 ## For maintainers
 
@@ -200,5 +223,5 @@ Each slice builds on the one before and ships on its own.
 - Agent: Claude Code, pinned by version and sha512 in `agent/claude-pin.json` and fetched at build time by `agent/fetch_claude.py`. Its rules are in `agent/instructions.md`. Bump the pin by hand.
 - Scripts: `scripts/<name>/` with `manifest.json`, the script, its tests and sample inputs. In this version a script must be Python and declare `"network": false`.
 - Tests: `python3 -I -m unittest discover -s tests -t tests` (controller, sign-offs, gatekeeper, redaction, kintsugi; the OpenSSH tests are skipped where `ssh-keygen` is missing), `tests/box-invariants.sh` and `tests/agent-invariants.sh` (need Docker). CI runs all three, plus blocking image scans of the box and the gatekeeper: `.github/workflows/pride-locks.yml`.
-- No image is pushed by CI. Publishing the box is slice 4 and needs a release decision. The agent image is never published.
-- Why: [DECISION-018](../../docs/decisions/DECISION-018.md) (the slices), [DECISION-019](../../docs/decisions/DECISION-019.md) (the agent and the gatekeeper), [DECISION-020](../../docs/decisions/DECISION-020.md) (signed sign-offs) and [DECISION-021](../../docs/decisions/DECISION-021.md) (redaction).
+- CI never pushes an image. Releases come from `.github/workflows/pride-locks-release.yml`, run by a tag `pride-locks-vX.Y.Z` on `main`. It reruns the tests and the box checks, scans the image, then pushes the box image to `ghcr.io/secure-pride/pride-locks` and signs it. Raise the version in the banner at the top of this README before tagging; the release refuses a tag that doesn't match. The agent image is never published.
+- Why: [DECISION-018](../../docs/decisions/DECISION-018.md) (the slices), [DECISION-019](../../docs/decisions/DECISION-019.md) (the agent and the gatekeeper), [DECISION-020](../../docs/decisions/DECISION-020.md) (signed sign-offs), [DECISION-021](../../docs/decisions/DECISION-021.md) (redaction) and [DECISION-023](../../docs/decisions/DECISION-023.md) (the published image).

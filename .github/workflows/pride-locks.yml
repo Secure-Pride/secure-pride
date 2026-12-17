@@ -1,9 +1,10 @@
 name: pride-locks
 
 # Builds the pride-locks images and proves the lock, the gatekeeper and the
-# agent's box hold. Never pushes an image: publishing waits for a release
-# decision (DECISION-018), and the agent image is never published at all
-# (DECISION-019). No real model key is used anywhere in CI.
+# agent's box hold. Never pushes an image: the box image is published only by
+# pride-locks-release.yml on a release tag (DECISION-023), and the agent image
+# is never published at all (DECISION-019). No real model key is used anywhere
+# in CI.
 on:
   pull_request:
     paths:

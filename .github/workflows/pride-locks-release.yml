@@ -1,0 +1,157 @@
+name: pride-locks release
+
+# Publishes the pride-locks box image (the `lock` target) to GHCR, signed with
+# cosign keyless signing and carrying an SBOM and build provenance.
+# DECISION-023. The founder approved publishing v0.1.0 on 2026-12-17.
+#
+# - Runs for real only on a tag `pride-locks-vX.Y.Z` that points at main.
+#   That pattern never matches the site's release workflow (`vX.Y.Z`).
+# - On a pull request that changes this file, it does every step except
+#   logging in, pushing and signing, so the release path is tested first.
+# - The agent image (which contains Claude Code) is never built or pushed
+#   here, and a guard fails the run if the box image holds the Claude binary.
+# - No secret is used: GHCR takes the per-run GITHUB_TOKEN, and cosign uses
+#   the run's own OIDC identity. There is no signing key to store or leak.
+on:
+  push:
+    tags:
+      - 'pride-locks-v[0-9]+.[0-9]+.[0-9]+'
+  pull_request:
+    paths:
+      - '.github/workflows/pride-locks-release.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pride-locks-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/secure-pride/pride-locks
+  PUBLISH: ${{ github.event_name == 'push' }}
+
+jobs:
+  release:
+    name: Test, scan, build, push and sign the box image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # push to GHCR with the per-run token
+      id-token: write   # cosign keyless signing with this run's identity
+    defaults:
+      run:
+        working-directory: packages/pride-locks
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: The tag must point at main and match the README's version
+        if: env.PUBLISH == 'true'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          git fetch --quiet origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$TAG is not on main"; exit 1; }
+          version="${TAG#pride-locks-v}"
+          grep -q "Version ${version}," README.md \
+            || { echo "::error::README.md does not say Version ${version}"; exit 1; }
+
+      - name: Controller, gatekeeper and kintsugi tests (host)
+        run: python3 -I -m unittest discover -s tests -t tests -v
+
+      - name: phish-check tests (host)
+        working-directory: packages/pride-locks/scripts/phish-check
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -I -m unittest discover -s . -t . -p 'test_*.py' -v
+
+      - name: Build the box image (amd64, for testing)
+        run: docker compose build lock
+
+      - name: Box invariants (locked passes, unlocked refuses, review passes)
+        run: tests/box-invariants.sh
+
+      - name: Guard - the box image holds no Claude Code
+        run: |
+          docker run --rm --entrypoint /bin/sh pride-locks:local -c \
+            'test ! -e /opt/pride-locks/bin/claude && test ! -e /opt/pride-locks/agent' \
+            || { echo "::error::the box image contains agent files"; exit 1; }
+          echo "ok: no agent files in the box image"
+
+      - name: Trivy vulnerability scan (blocking)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: pride-locks:local
+          format: table
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
+
+      - name: Set up QEMU (for the arm64 build)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Log in to GHCR
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: |
+            latest=false
+          tags: |
+            type=match,pattern=pride-locks-v(\d+\.\d+\.\d+),group=1
+            type=match,pattern=pride-locks-v(\d+\.\d+)\.\d+,group=1
+            type=ref,event=pr
+
+      - name: Build (amd64 and arm64), push on a tag
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: packages/pride-locks
+          target: lock
+          platforms: linux/amd64,linux/arm64
+          push: ${{ env.PUBLISH == 'true' }}
+          provenance: mode=max
+          sbom: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      - name: Install cosign
+        if: env.PUBLISH == 'true'
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the image by digest (keyless)
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+
+      - name: Check the signature the way a user would
+        if: env.PUBLISH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          IDENTITY: https://github.com/${{ github.repository }}/.github/workflows/pride-locks-release.yml@${{ github.ref }}
+        run: |
+          cosign verify "${IMAGE}@${DIGEST}" \
+            --certificate-identity "$IDENTITY" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            > /dev/null
+          {
+            echo "### pride-locks ${GITHUB_REF_NAME#pride-locks-v}"
+            echo
+            echo "Image: \`${IMAGE}@${DIGEST}\`"
+            echo
+            echo "Signed by: \`${IDENTITY}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
