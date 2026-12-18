@@ -9,6 +9,8 @@ Secure Pride brand voice, design system, and documentation templates.
 | `brand-voice-guide-v1.pdf` | Brand voice principles, website copy, terminology | PDF (print-ready) |
 | `brand-voice-guide-v1.docx` | Same content, editable | Word |
 | `design-system-v2.jsx` | Living design system artifact — colors, typography, components | React |
+| `pride-locks-design-handoff.md` | Design spec for the pride-locks page and its future lock board | Markdown |
+| `pride-locks-codex-brief.md` | Bounded build task for a coding agent, from the handoff above | Markdown |
 
 ## Brand Voice (Summary)
 
