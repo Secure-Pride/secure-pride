@@ -32,7 +32,7 @@ This brief turns the design handoff into one bounded coding task. The handoff is
 
 | File | What |
 | --- | --- |
-| `src/pages/tools/pride-locks.astro` | The page, ten sections in the handoff's order (section 4). Use `PageShell` with `route={routeFor('/tools/')}`, as `scanner.astro` does, so the sapphire gem and the single gold seam come from the shell. |
+| `src/pages/tools/pride-locks.astro` | The page, ten sections in the handoff's order (section 4). Use `PageShell` with `route={routeFor('/tools/')}` and `path="/tools/pride-locks/"`, as `scanner.astro` does with its own path, so the canonical URL is the page's own and the sapphire gem and the single gold seam come from the shell. |
 | `src/components/site/FiveRooms.astro` | The five-rooms drawing as inline SVG, `aria-hidden="true"`, beside an `<ol>` that carries all its meaning. Stacks vertically below 760 px. Works with no JavaScript. |
 | `src/styles/site-pride-locks.css` | Any styles the page needs that the site doesn't already have. Tokens only, no raw colors. |
 | `src/lib/site/pride-locks-commands.ts` | Every command shown on the page, as exported constants. The page reads them from here. |
@@ -86,7 +86,16 @@ Then, with `npm run dev`:
 - [ ] At 375 px wide, the drawing stacks vertically, and reading order matches what's on screen.
 - [ ] The browser's network panel shows no requests to other origins.
 - [ ] Every text and background pair is at least 4.5:1, or 3:1 for large text. List the pairs you checked in the pull request.
-- [ ] The built `dist/` page loads with no CSP errors in the console.
+- [ ] The page's canonical link is `https://securepride.org/tools/pride-locks/`, not `/tools/`.
+
+Then serve the built site the way production does. The site is a Worker with static assets, so `npm run dev` doesn't apply `dist/_headers`:
+
+```bash
+npm run build && npm run build:worker && npx wrangler dev
+```
+
+- [ ] The response for `/tools/pride-locks/` carries the `Content-Security-Policy` header from `dist/_headers`.
+- [ ] The page loads with no CSP errors in the browser console.
 
 ## 5. What to hand back
 
