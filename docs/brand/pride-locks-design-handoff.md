@@ -1,10 +1,10 @@
 ---
 title: "pride-locks — design handoff"
-version: 1.0.0
-date: 2026-12-10
+version: 1.1.0
+date: 2026-12-18
 status: ready for the designer
 audience: the designer building Secure Pride's official design pages (an AI assistant or a person)
-source: Secure-Pride/secure-pride at bb1229f (pride-locks slices 1 to 3b)
+source: Secure-Pride/secure-pride at 7681204 (pride-locks slices 1 to 4)
 owner: Secure Pride (founder approves all public copy)
 tags: [pride-locks, design-handoff, brand, tools, accessibility, kintsugi]
 ---
@@ -60,7 +60,7 @@ Other lines to offer the founder, each true today:
 - "Locked boxes for useful work."
 - "Every stop is written down."
 
-## 2. Facts you may use (as of bb1229f)
+## 2. Facts you may use (as of 7681204)
 
 Grade each claim on the page with the site's existing grade words. The grade is the word, shown in a square label. Color only repeats it.
 
@@ -74,7 +74,7 @@ Grade each claim on the page with the site's existing grade words. The grade is 
 | The gatekeeper holds the AI key, allows one address, and stops at set limits, writing the reason to `journal/breaks.jsonl`. | In the repository | `gatekeeper/` |
 | The gatekeeper takes API keys, tokens, private keys and card numbers out of each request. Email addresses are optional. | In the repository | `gatekeeper/redact.py`, DECISION-021 |
 | A kept script runs only with a valid SSH-signed sign-off for its exact files. A signed revoke wins. | In the repository | `lock/signoff.py`, DECISION-020 |
-| Organizations can download a ready-made, signed box image. | Not yet in place | Slice 4, waits on the founder's yes |
+| Organizations can download a ready-made, signed box image. | Not yet in place | Slice 4: the release workflow is merged (`.github/workflows/pride-locks-release.yml`, DECISION-023), but no `pride-locks-v0.1.0` release has run yet. Change this row to *In the repository* only after `cosign verify` passes against the published tag. |
 | Tiers for what a script may touch beyond its own folders. | Not yet in place | Planned after slice 3b |
 
 **Things the page must never claim:** that pride-locks makes an organization "secure", any count of users, scans or threats, any certification, or that redaction catches everything.
@@ -117,7 +117,7 @@ Each section is one idea. Readers should never need to jump back up the page.
 6. **When the agent writes a tool.** The keep-and-sign path in five steps: describe, draft, review, sign, run. Show the review sheet's PASS and FAIL rows and the `list` result (*may run*, *won't run: not signed*, *changed*, *revoked*).
 7. **Every stop is written down.** A charcoal plate (`surface-charcoal`, like `SecurityPlate`) that shows one example break from the journal as a record line, beside a sentence: "When a job reaches a limit, everything stops and the reason is written down. Read it before you raise a limit. It usually caught something real." Use a made-up entry with the real field names (`ts`, `kind`, `detail`).
 8. **What it can't do.** The limits as a table with the grade words, the same pattern as the scanner's "What the scanner catches and misses" table.
-9. **Inspect it. Run it. Know the boundary.** Links to the package README, the decision records (DECISION-018 to DECISION-021) and the test scripts.
+9. **Inspect it. Run it. Know the boundary.** Links to the package README, the decision records (DECISION-018 to DECISION-021, and DECISION-023) and the test scripts.
 10. **What comes next.** Slice 4 and tiers, graded *Not yet in place*. No dates.
 
 ### The signature drawing: five rooms
@@ -285,6 +285,8 @@ These are optional. Each one needs the founder's yes before it goes on the page.
 
 - `packages/pride-locks/README.md`: how it works, setup, limits
 - `docs/decisions/DECISION-018.md` to `DECISION-021.md`: slice order, agent and gatekeeper, signed sign-off, redaction
+- `docs/decisions/DECISION-023.md`: the published, signed box image (slice 4)
+- `docs/decisions/DECISION-022.md`: the live site's design system is the source of truth, not design.securepride.org
 - `docs/brand/kintsugi-direction.md` and `DECISION-008`: the site's design direction
 - `src/styles/site-tokens.css`: tokens and contrast notes
 - `src/pages/tools.astro`, `src/pages/tools/scanner.astro`: the tool page pattern to follow
