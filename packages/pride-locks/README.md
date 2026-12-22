@@ -69,6 +69,14 @@ You can skip step 3 and download the box Secure Pride built and signed. Agent mo
    On Windows PowerShell, use `$env:PRIDE_LOCKS_IMAGE = "ghcr.io/secure-pride/pride-locks:0.1.0"` for the second line.
 3. **Check the box is locked**, as in step 4 above. Run every command below in the same terminal, so compose keeps using the downloaded box.
 
+**Don't build in this terminal.** While `PRIDE_LOCKS_IMAGE` is set, `docker compose build` and `docker compose --profile agent build` build the box from your copy of the folder and save it under the published name. Your computer then holds your own build, not the signed one, and nothing tells you. To build, for example for agent mode, open a new terminal, or clear the setting first:
+
+```bash
+unset PRIDE_LOCKS_IMAGE
+```
+
+On Windows PowerShell, use `Remove-Item Env:PRIDE_LOCKS_IMAGE`. If you built by mistake, run the `docker pull` line in step 2 again. It replaces your build with the signed box.
+
 ## Check emails for phishing
 
 1. **Save the emails.** In your mail app, save or export each suspicious message as a `.eml` file.
@@ -130,7 +138,7 @@ The agent writes a new script for you. It never runs your real files. You review
    chmod 600 secrets/model_api_key
    ```
 
-2. **Build the agent's boxes.** This downloads Claude Code and checks its fingerprint.
+2. **Build the agent's boxes.** This downloads Claude Code and checks its fingerprint. If you set `PRIDE_LOCKS_IMAGE` to use the ready-made box, clear it first (see [Don't build in this terminal](#or-download-the-ready-made-box)).
 
    ```bash
    docker compose --profile agent build
