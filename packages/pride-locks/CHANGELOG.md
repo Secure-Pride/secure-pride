@@ -22,6 +22,7 @@ Each change goes under **Unreleased** in the pull request that makes it. A relea
 
 - This changelog, and a CI check that the version in the README has a section here.
 - "How pride-locks is built" in the README: the three things every change aims for.
+- `tools/start.sh`: one command on Mac or Linux that checks the signature of the ready-made box, downloads it by the fingerprint it checked, and runs the lock checks. It works once 0.1.0 is published.
 
 ## [0.1.0]
 

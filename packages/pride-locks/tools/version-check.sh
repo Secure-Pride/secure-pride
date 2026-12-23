@@ -23,10 +23,12 @@ fail() {
 [[ -f "$CHANGELOG" ]] || fail "no $CHANGELOG here; run this from packages/pride-locks"
 
 # ── The version the README states ──────────────────────────────────────────
-mapfile -t stated < <(grep -oE "Version ${SEMVER}," "$README" | sed -E 's/^Version //; s/,$//')
-[[ ${#stated[@]} -eq 1 ]] \
-  || fail "$README should state one version as 'Version X.Y.Z,'; found ${#stated[@]}"
-version="${stated[0]}"
+# (No mapfile or arrays: macOS ships bash 3.2.)
+stated="$(grep -oE "Version ${SEMVER}," "$README" | sed -E 's/^Version //; s/,$//' || true)"
+count="$(printf '%s\n' "$stated" | grep -c . || true)"
+[[ "$count" -eq 1 ]] \
+  || fail "$README should state one version as 'Version X.Y.Z,'; found ${count}"
+version="$stated"
 echo "ok: $README states version $version"
 
 # ── An expected version, if given (the release tag) ────────────────────────
