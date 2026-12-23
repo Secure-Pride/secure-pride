@@ -50,6 +50,17 @@ You don't need a security engineer, an AI account or any internet access once th
 
 You can skip step 3 and download the box Secure Pride built and signed. Agent mode still needs step 3, because the agent box is never published.
 
+**The quick way, on Mac or Linux.** Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), then run this one command in `packages/pride-locks`:
+
+```bash
+tools/start.sh
+```
+
+It checks your tools, checks the signature, downloads the box by the fingerprint it checked, and runs the lock checks. It never skips the signature check. At the end it prints one `export` line to paste, so the commands below use the box you checked. If a step fails, it stops and says what to do.
+
+**Step by step, or on Windows:**
+
+
 1. **Check the signature.** Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), then run:
 
    ```bash
@@ -241,6 +252,7 @@ Each change gets a line in [CHANGELOG.md](CHANGELOG.md), and each release a vers
 - Agent: Claude Code, pinned by version and sha512 in `agent/claude-pin.json` and fetched at build time by `agent/fetch_claude.py`. Its rules are in `agent/instructions.md`. Bump the pin by hand.
 - Scripts: `scripts/<name>/` with `manifest.json`, the script, its tests and sample inputs. In this version a script must be Python and declare `"network": false`.
 - Tests: `python3 -I -m unittest discover -s tests -t tests` (controller, sign-offs, gatekeeper, redaction, kintsugi; the OpenSSH tests are skipped where `ssh-keygen` is missing), `tests/box-invariants.sh` and `tests/agent-invariants.sh` (need Docker). CI runs all three, plus blocking image scans of the box and the gatekeeper: `.github/workflows/pride-locks.yml`.
+- Quick start: `tools/start.sh` (Bash 3.2 or newer, so it runs on a stock Mac). `tests/start-test.sh` tests it with stand-in `docker` and `cosign`, so CI needs no published image.
 - Versions: [semantic versioning](https://semver.org/spec/v2.0.0.html), explained at the top of `CHANGELOG.md`. Add a line under **Unreleased** in every pull request that changes what a user sees. `tools/version-check.sh` checks that the README's version has a changelog section; CI runs it on every pull request and the release runs it against the tag.
 - CI never pushes an image. Releases come from `.github/workflows/pride-locks-release.yml`, run by a tag `pride-locks-vX.Y.Z` on `main`. It reruns the tests and the box checks, scans the image, then pushes the box image to `ghcr.io/secure-pride/pride-locks` and signs it. To release, raise the version in the banner at the top of this README and move the **Unreleased** lines in `CHANGELOG.md` under that version, in one pull request. Then push a signed tag on the merged commit; the release refuses a tag that doesn't match. The agent image is never published.
 - Why: [DECISION-018](../../docs/decisions/DECISION-018.md) (the slices), [DECISION-019](../../docs/decisions/DECISION-019.md) (the agent and the gatekeeper), [DECISION-020](../../docs/decisions/DECISION-020.md) (signed sign-offs), [DECISION-021](../../docs/decisions/DECISION-021.md) (redaction) and [DECISION-023](../../docs/decisions/DECISION-023.md) (the published image).
