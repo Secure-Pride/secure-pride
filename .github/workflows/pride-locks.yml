@@ -47,7 +47,10 @@ jobs:
         run: PYTHONDONTWRITEBYTECODE=1 python3 -I -m unittest discover -s . -t . -p 'test_*.py' -v
 
       - name: Shell lint
-        run: shellcheck tests/box-invariants.sh tests/agent-invariants.sh tools/sign-off.sh
+        run: shellcheck tests/box-invariants.sh tests/agent-invariants.sh tools/sign-off.sh tools/version-check.sh
+
+      - name: Version and changelog agree
+        run: tools/version-check.sh
 
       - name: Build images (lock, gatekeeper, agent)
         run: docker compose --profile agent build
