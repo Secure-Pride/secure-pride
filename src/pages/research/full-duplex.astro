@@ -1,13 +1,14 @@
 ---
 /**
  * Full Duplex, the working paper. The body is docs/research/full-duplex/
- * v0.3.0.md rendered through rehype-paper (DECISION-024); the page adds the
+ * v0.3.0.md, rendered by Astro and dressed by dress-paper (DECISION-024); the page adds the
  * head, the record of versions, the PDF link and the index. Nothing here
  * rewrites the paper's words.
  */
 import PageShell from '../../layouts/PageShell.astro';
 import { routeFor } from '../../lib/site/nav';
 import { currentVersion, historyUrl, longDate, paperFor, sourceUrl } from '../../lib/research/papers';
+import { dressPaper } from '../../lib/research/dress-paper';
 import * as doc from '../../../docs/research/full-duplex/v0.3.0.md';
 
 const route = routeFor('/research/');
@@ -20,6 +21,8 @@ const toc = doc
   .getHeadings()
   .filter((h) => h.depth === 2)
   .map((h, i) => ({ id: h.slug, title: h.text, index: String(i + 1).padStart(2, '0') }));
+// Our own committed Markdown, rendered at build time; never visitor input.
+const body = dressPaper(await doc.compiledContent());
 ---
 
 <PageShell
@@ -56,7 +59,7 @@ const toc = doc
 
   <article class="section section--wide paper" aria-label={`${paper.title}, version ${current.version}`}>
     <div class="k-prose paper__body">
-      <doc.Content />
+      <Fragment set:html={body} />
     </div>
   </article>
 
