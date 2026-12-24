@@ -49,6 +49,7 @@ The navigation is *yobitsugi*: shards from different vessels joined by one gold 
 | Contact | emerald | An open door |
 | Privacy | amethyst | Boundary and processing |
 | Security | lapis | Disclosure process |
+| Research | citrine | Light to read by; already in the shared gem set (`--sp-gem-citrine`) and unassigned until DECISION-024 |
 
 ## Type
 
