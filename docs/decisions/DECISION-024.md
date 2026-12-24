@@ -28,10 +28,12 @@ The founder asked for three things:
   Each version is committed on its own, with the author date it was finished,
   so the git history reads as the paper's history.
 - **The site renders the newest version without retyping it.** The page
-  imports the Markdown file. `src/lib/research/rehype-paper.mjs` dresses it
-  for the site: the site's `table.matrix`, the evidence grade labels from the
-  security page, citations linked to references. It changes no words and acts
-  only on files under `docs/research/`.
+  imports the Markdown file and takes Astro's HTML for it. `src/lib/research/dress-paper.ts`
+  dresses that HTML for the site: the site's `table.matrix`, the evidence grade labels from the
+  security page, citations linked to references. It changes no words. It runs
+  on HTML that Astro rendered from a committed file, never on visitor input.
+  (A rehype plugin was tried first; Astro 7's default Markdown processor does
+  not run rehype plugins without an extra package, so the page does it.)
 - **One list of papers.** `src/lib/research/papers.ts` names each paper, its
   versions and its PDF. The build fails if the list and the Markdown front
   matter disagree on the version.
@@ -74,7 +76,7 @@ hard to read on a phone.
 ```bash
 npm run check:tokens
 npx tsc --noEmit
-npm run test        # includes src/lib/research/rehype-paper.test.ts
+npm run test        # includes src/lib/research/dress-paper.test.ts
 npm run build       # fails if papers.ts and the Markdown disagree on version
 python3 -I scripts/research/build_paper_pdf.py \
   docs/research/full-duplex/v0.3.0.md \

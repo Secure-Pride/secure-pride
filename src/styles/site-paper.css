@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════
    Research papers (/research/). DECISION-024.
-   The paper body is Markdown dressed by src/lib/research/rehype-paper.mjs:
+   The paper body is Markdown dressed by src/lib/research/dress-paper.ts:
    tables arrive as .matrix.paper-table, grade words as .grade, citations as
    .cite, the reference list as .paper-references, the epigraph as
    .paper-epigraph. Everything else reuses site-content and site-editorial.
