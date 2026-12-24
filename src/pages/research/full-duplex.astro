@@ -1,0 +1,83 @@
+---
+/**
+ * Full Duplex, the working paper. The body is docs/research/full-duplex/
+ * v0.3.0.md rendered through rehype-paper (DECISION-024); the page adds the
+ * head, the record of versions, the PDF link and the index. Nothing here
+ * rewrites the paper's words.
+ */
+import PageShell from '../../layouts/PageShell.astro';
+import { routeFor } from '../../lib/site/nav';
+import { currentVersion, historyUrl, longDate, paperFor, sourceUrl } from '../../lib/research/papers';
+import * as doc from '../../../docs/research/full-duplex/v0.3.0.md';
+
+const route = routeFor('/research/');
+const paper = paperFor('full-duplex');
+const current = currentVersion(paper);
+if (doc.frontmatter.version !== current.version) {
+  throw new Error(`papers.ts says ${current.version}; the Markdown says ${doc.frontmatter.version}`);
+}
+const toc = doc
+  .getHeadings()
+  .filter((h) => h.depth === 2)
+  .map((h, i) => ({ id: h.slug, title: h.text, index: String(i + 1).padStart(2, '0') }));
+---
+
+<PageShell
+  route={route}
+  path="/research/full-duplex/"
+  documentTitle="Full Duplex: a working paper — Secure Pride"
+  description={paper.summary}
+  eyebrow={`${paper.kind} · ${current.version} · ${longDate(current.date)}`}
+  heading={paper.title}
+  lede={paper.subtitle}
+>
+  <section class="section section--wide paper-record" aria-labelledby="record-title">
+    <h2 class="visually-hidden" id="record-title">About this paper</h2>
+    <dl class="paper-facts">
+      <div><dt>Author</dt><dd>Mazze LeCzzare, founder, Secure Pride</dd></div>
+      <div><dt>Status</dt><dd>{doc.frontmatter.status}</dd></div>
+      <div><dt>Version</dt><dd><span class="record">{current.version} · {current.date}</span></dd></div>
+      <div><dt>How it was written</dt><dd>Drafted with Claude at the author’s direction. Every source is listed, and every change of meaning is recorded in Appendix C.</dd></div>
+    </dl>
+    <div class="actions">
+      <a class="k-button k-button--opal" href={paper.pdf} download>Download the PDF</a>
+      <a class="k-link" href={sourceUrl(paper, current.version)}>Read the Markdown source →</a>
+    </div>
+  </section>
+
+  <nav class="toc" aria-labelledby="toc-title">
+    <h2 class="toc__title" id="toc-title">On this page</h2>
+    <ol class="toc__list">
+      {toc.map((s) => (
+        <li><a class="toc__link" href={`#${s.id}`}><span class="toc__index">{s.index}</span>{s.title}</a></li>
+      ))}
+    </ol>
+  </nav>
+
+  <article class="section section--wide paper" aria-label={`${paper.title}, version ${current.version}`}>
+    <div class="k-prose paper__body">
+      <doc.Content />
+    </div>
+  </article>
+
+  <section class="section section--wide" aria-labelledby="versions-title">
+    <h2 class="section-title" id="versions-title">Every version, kept</h2>
+    <div class="k-prose">
+      <p>
+        Each version is kept as it was written, side by side in the repository,
+        so you can read what changed and why. The repository history shows
+        every commit.
+      </p>
+      <ol class="paper-versions" reversed>
+        {paper.versions.map((v) => (
+          <li>
+            <a href={sourceUrl(paper, v.version)}>Version {v.version}</a>
+            <span class="record">{v.date}</span>
+            <span>{v.note}</span>
+          </li>
+        ))}
+      </ol>
+      <p><a href={historyUrl(paper)}>See the full commit history →</a></p>
+    </div>
+  </section>
+</PageShell>

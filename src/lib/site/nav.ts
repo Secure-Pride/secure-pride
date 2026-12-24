@@ -14,7 +14,8 @@ export type Gem =
   | 'emerald'
   | 'amethyst'
   | 'lapis'
-  | 'amber';
+  | 'amber'
+  | 'citrine';
 
 export interface Route {
   readonly href: string;
@@ -91,6 +92,13 @@ export const SECONDARY: readonly Route[] = [
     gem: 'lapis',
     index: '07',
     blurb: 'How to disclose a security issue.',
+  },
+  {
+    href: '/research/',
+    label: 'Research',
+    gem: 'citrine',
+    index: '08',
+    blurb: 'Working papers, with their sources and every earlier draft.',
   },
 ];
 
