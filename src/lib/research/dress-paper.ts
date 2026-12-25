@@ -37,7 +37,21 @@ export const GRADES: Readonly<Record<string, string>> = {
 const CITATION = /\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g;
 const BARE_URL = /(https:\/\/[^\s<>()"]+[^\s<>()".,;:])/g;
 
-const stripTags = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').trim();
+/**
+ * The visible text of a cell, for comparing it with a grade word and for a
+ * data-label. Not a sanitizer: the result is only compared, or escaped by
+ * escapeAttr before it goes back into the HTML.
+ */
+const cellText = (html: string) =>
+  html
+    .split(/<[^>]*>/)
+    .join('')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .trim();
+
+const escapeAttr = (value: string) =>
+  value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
 /** Apply fn to text between tags, skipping <a>, <code> and <pre> contents. */
 function mapText(html: string, fn: (text: string) => string): string {
@@ -74,15 +88,15 @@ function dressCell(cell: string, label: string, first: boolean): string {
   if (!m) return cell;
   const [, attrs, inner] = m;
   if (first) return `<th scope="row"${attrs}>${inner}</th>`;
-  const word = stripTags(inner);
+  const word = cellText(inner);
   const grade = GRADES[word];
-  const body = grade ? `<span class="grade ${grade}">${word}</span>` : inner;
-  return `<td${attrs} data-label="${label.replace(/"/g, '&quot;')}">${body}</td>`;
+  const body = grade ? `<span class="grade ${grade}">${escapeAttr(word)}</span>` : inner;
+  return `<td${attrs} data-label="${escapeAttr(label)}">${body}</td>`;
 }
 
 export function dressTable(table: string): string {
   const head = table.match(/<thead[^>]*>([\s\S]*?)<\/thead>/);
-  const labels = head ? [...head[1].matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => stripTags(m[1])) : [];
+  const labels = head ? [...head[1].matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map((m) => cellText(m[1])) : [];
   let out = table.replace(/^<table[^>]*>/, (open) => addClass(open, 'matrix matrix--compact paper-table').replace(/>$/, ' tabindex="0">'));
   out = out.replace(/<thead[^>]*>[\s\S]*?<\/thead>/, (h) => h.replace(/<th(?=[\s>])(?![^>]*scope=)/g, '<th scope="col"'));
   out = out.replace(/<tbody[^>]*>[\s\S]*?<\/tbody>/, (body) =>
