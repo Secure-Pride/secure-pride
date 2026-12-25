@@ -1,0 +1,39 @@
+---
+/** Research: working papers, each with its sources and every earlier draft. */
+import PageShell from '../../layouts/PageShell.astro';
+import { routeFor } from '../../lib/site/nav';
+import { PAPERS, currentVersion, longDate } from '../../lib/research/papers';
+
+const route = routeFor('/research/');
+---
+
+<PageShell
+  route={route}
+  documentTitle="Research — Secure Pride"
+  description="Working papers from Secure Pride, each with its sources, a PDF and every earlier draft."
+  eyebrow="Working papers"
+  heading="Research, with the drafts left in."
+  lede="Each paper lists its sources and grades its own claims. Earlier versions stay in the repository, so you can see how the argument changed."
+>
+  {PAPERS.map((paper) => {
+    const current = currentVersion(paper);
+    return (
+      <section class="section section--wide" aria-labelledby={`${paper.slug}-title`}>
+        <div class="tile paper-card">
+          <span class="k-label">{paper.kind} · {current.version} · {longDate(current.date)}</span>
+          <h2 class="section-title" id={`${paper.slug}-title`}>
+            <a href={`/research/${paper.slug}/`}>{paper.title}</a>
+          </h2>
+          <div class="k-prose">
+            <p><strong>{paper.subtitle}</strong></p>
+            <p>{paper.summary}</p>
+          </div>
+          <div class="actions">
+            <a class="k-button k-button--opal" href={`/research/${paper.slug}/`}>Read the paper</a>
+            <a class="k-link" href={paper.pdf} download>Download the PDF →</a>
+          </div>
+        </div>
+      </section>
+    );
+  })}
+</PageShell>

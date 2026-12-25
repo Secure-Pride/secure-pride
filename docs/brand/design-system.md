@@ -72,6 +72,7 @@ Contrast measured from the rendered colors.
 | `/contact/` | emerald | `#10c96a` | `#157144` 5.17:1 | `#10c96a` 7.98:1 |
 | `/privacy/` | amethyst | `#8b2ecc` | `#822cbe` 5.88:1 | `#ae71d6` 5.11:1 |
 | `/security/` | lapis | `#3a6ad9` | `#3660c2` 4.96:1 | `#678bdd` 5.25:1 |
+| `/research/` | citrine | `#e8a500` | `#815f0e` 5.03:1 (computed, DECISION-024) | `#e8a500` 8.17:1 (computed) |
 
 The home page's fact-cell labels render amber (`#e8871a`) on charcoal, not gold.
 
