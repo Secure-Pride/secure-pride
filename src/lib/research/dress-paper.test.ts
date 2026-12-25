@@ -8,7 +8,7 @@ describe('citations', () => {
     expect(html).toContain('href="#ref-6"');
     expect(html).toContain('href="#ref-10"');
     expect(html).toContain('href="#ref-11"');
-    expect(html.replace(/<[^>]+>/g, '')).toBe('trial [6] and threats [10, 11].');
+    expect(html.split(/<[^>]*>/).join('')).toBe('trial [6] and threats [10, 11].');
   });
   it('leaves code and links alone', () => {
     const html = '<p><code>rows[0]</code> <a href="/x">see [2]</a></p>';
