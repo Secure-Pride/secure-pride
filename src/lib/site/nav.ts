@@ -106,6 +106,7 @@ export const SECONDARY: readonly Route[] = [
 export const TOOL_LINKS = [
   { href: '/tools/scanner/', label: 'Text scanner' },
   { href: '/tools/wifi-enterprise/', label: 'Wi-Fi Enterprise guide' },
+  { href: '/tools/document-engine/', label: 'Document Engine' },
 ] as const;
 
 export const EXTERNAL = [

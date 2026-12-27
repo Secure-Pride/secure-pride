@@ -12,6 +12,7 @@
 @import './site-threat-model.css';
 @import './site-scanner.css';
 @import './site-paper.css';
+@import './site-document.css';
 
 body.site-body {
   background: var(--charcoal);

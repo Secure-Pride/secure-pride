@@ -3,6 +3,7 @@
  * Tools — what is available today and where each boundary is.
  * Scanner copy from #67; Wi-Fi guide copy from #69 (its page description and
  * "Before you start" list); tested limits from src/lib/site/scanner-limits.ts.
+ * Document Engine section: DECISION-025.
  */
 import PageShell from '../layouts/PageShell.astro';
 import { routeFor } from '../lib/site/nav';
@@ -17,7 +18,7 @@ const route = routeFor('/tools/');
 <PageShell
   route={route}
   documentTitle="Tools — Secure Pride"
-  description="Two tools with their limits stated: a manual text check for known prompt-injection, credential, and personal-data patterns, and a guided path to per-device Wi-Fi certificates."
+  description="Three tools with their limits stated: a manual text check for known prompt-injection, credential, and personal-data patterns, a guided path to per-device Wi-Fi certificates, and a document tool that runs in your browser."
   eyebrow="Available today"
   heading="Bounded tools. Limits on the record."
 >
@@ -127,6 +128,36 @@ const route = routeFor('/tools/');
         </div>
         <div class="actions">
           <a class="k-link" href={LAB_RECORD}>Read the lab record →</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section section--wide" aria-labelledby="docengine-title">
+    <div class="ledger ledger--two">
+      <div class="cell">
+        <span class="cell__label">Available · Runs in your browser</span>
+        <h2 class="section-title" id="docengine-title">Document Engine</h2>
+        <div class="k-prose">
+          <p>
+            Write a report, guide or fact sheet in plain Markdown and save it
+            as a Secure Pride PDF from your browser's print dialog.
+          </p>
+        </div>
+        <div class="actions">
+          <a class="k-button k-button--opal" href="/tools/document-engine/">Open the Document Engine</a>
+        </div>
+      </div>
+      <div class="cell">
+        <h3 class="cell__label">Before you use it</h3>
+        <div class="k-prose">
+          <ul>
+            <li>Nothing you type is saved or sent anywhere. Closing the tab discards the draft.</li>
+            <li>
+              Documents made here carry Secure Pride's name and mark. They are
+              Secure Pride documents only when Secure Pride issues them.
+            </li>
+          </ul>
         </div>
       </div>
     </div>

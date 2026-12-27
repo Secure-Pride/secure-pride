@@ -1,10 +1,29 @@
 ---
-import ToolLayout from '../../layouts/ToolLayout.astro';
-import DocEngine from '../../components/tools/securepride-document-engine.jsx';
+/**
+ * Document Engine, on the porcelain page shell like the scanner.
+ * Brought into the current design by DECISION-025; the earlier component is
+ * kept at docs/brand/archive/document-engine-v1/.
+ */
+import PageShell from '../../layouts/PageShell.astro';
+import DocumentEngine from '../../components/tools/document-engine/DocumentEngine';
+import { routeFor } from '../../lib/site/nav';
+
+const route = routeFor('/tools/');
 ---
-<ToolLayout
-  title="Document Engine — Secure Pride"
-  description="Create branded, print-ready Secure Pride documents. No tracking. No external requests."
+<PageShell
+  route={route}
+  path="/tools/document-engine/"
+  documentTitle="Document Engine — Secure Pride"
+  description="Write a report, guide or fact sheet in plain Markdown and save it as a Secure Pride PDF. Runs in your browser; nothing is saved or sent."
+  eyebrow="Document tool · runs in your browser"
+  heading="Write it once. Print it clean."
+  lede="Plain Markdown in, a Secure Pride page out, saved as a PDF from your browser's print dialog. Nothing you type leaves this tab."
 >
-  <DocEngine client:only="react" />
-</ToolLayout>
+  <DocumentEngine client:only="react" />
+  <noscript>
+    <p class="docengine-hint">
+      The Document Engine needs JavaScript to show the page as you type. It
+      sends nothing anywhere.
+    </p>
+  </noscript>
+</PageShell>
