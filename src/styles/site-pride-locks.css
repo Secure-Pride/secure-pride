@@ -1,0 +1,21 @@
+/* Composition for the pride-locks page, using public-site tokens only. */
+.locks-rooms { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:clamp(1rem,4vw,3rem); align-items:center; }
+.locks-diagram { display:block; width:100%; height:auto; max-width:30rem; margin-inline:auto; }
+.locks-path { stroke:var(--charcoal); stroke-width:2; }
+.locks-mend { stroke:var(--gold-1); stroke-width:4; }
+.locks-room rect { fill:var(--porcelain-glaze); stroke:var(--charcoal); stroke-width:2; }
+.locks-room rect.locks-gate { fill:var(--opal); }
+.locks-room text { font:600 17px var(--font-interface); fill:var(--ink); text-anchor:middle; }
+.locks-steps { padding-inline-start:1.5rem; display:grid; gap:1rem; }
+.locks-command { margin-block:1rem; min-width:0; }
+.locks-command figcaption { display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap; }
+.locks-command button { min-height:44px; min-width:44px; font:600 1rem var(--font-interface); padding:.5rem 1rem; border:1px solid var(--ink); background:var(--porcelain-glaze); color:var(--ink); cursor:pointer; }
+.locks-command button[hidden] { display:none; }
+.locks-command pre, .locks-journal { font:400 .875rem/1.6 var(--font-record); background:var(--charcoal); color:var(--porcelain); padding:1rem; overflow-x:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+.locks-command [role="status"] { color:var(--ink); min-height:1.5em; }
+.locks-plate { padding:clamp(1.5rem,5vw,3rem); background:var(--charcoal); color:var(--porcelain); }
+.locks-plate h2,.locks-plate p { color:var(--porcelain); }
+.locks-plate .locks-journal { border:1px solid var(--porcelain-line); }
+.locks-command button:focus-visible,.locks-command pre:focus-visible { outline:3px solid var(--indigo); outline-offset:3px; }
+@media(max-width:759px){.locks-rooms{grid-template-columns:1fr;}.locks-steps{border-inline-start:2px solid var(--gold-1);}}
+@media(prefers-reduced-motion:reduce){.locks-rooms *, .locks-command * {animation:none;transition:none;}}
