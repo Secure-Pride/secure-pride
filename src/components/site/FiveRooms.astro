@@ -1,0 +1,28 @@
+<div class="locks-rooms">
+  <svg class="locks-diagram" viewBox="0 0 480 568" aria-hidden="true" focusable="false">
+    <g class="locks-path" fill="none">
+      <path d="M124 50V74 M220 103H256 M352 132V156 M124 132V156 M124 214V238 M124 296V320 M124 378V402 M220 431H256 M352 378V402 M352 460V484"/>
+    </g>
+    <g class="locks-mend" fill="none"><path d="M124 214V238 M124 296V320 M124 378V402 M220 431H256"/></g>
+    <g class="locks-room">
+      <rect x="28" y="8" width="192" height="42"/><text x="124" y="35">TASK</text>
+      <rect x="28" y="74" width="192" height="58"/><text x="124" y="108">AGENT BOX</text>
+      <rect class="locks-gate" x="256" y="74" width="192" height="58"/><text x="352" y="108">GATEKEEPER</text>
+      <rect x="256" y="156" width="192" height="58"/><text x="352" y="190">AI PROVIDER</text>
+      <rect x="28" y="156" width="192" height="58"/><text x="124" y="190">DRAFTS</text>
+      <rect x="28" y="238" width="192" height="58"/><text x="124" y="272">REVIEW BOX</text>
+      <rect x="28" y="320" width="192" height="58"/><text x="124" y="354">PERSON SIGNS</text>
+      <rect x="256" y="320" width="192" height="58"/><text x="352" y="354">INBOX</text>
+      <rect x="28" y="402" width="192" height="58"/><text x="124" y="436">KEPT SCRIPTS</text>
+      <rect x="256" y="402" width="192" height="58"/><text x="352" y="424">LOCK BOX</text><text x="352" y="446">NO INTERNET</text>
+      <rect x="256" y="484" width="192" height="58"/><text x="352" y="518">OUTBOX</text>
+    </g>
+  </svg>
+  <ol class="locks-steps">
+    <li><strong>Agent box.</strong> Reads task and writes drafts. It cannot see the inbox.</li>
+    <li><strong>Gatekeeper.</strong> Its only way out is one AI provider address. The gatekeeper holds the key, takes out credential patterns and stops at limits.</li>
+    <li><strong>Review box.</strong> Tests the draft, checks for network code and secrets, and compares two runs.</li>
+    <li><strong>Person signs.</strong> A person's SSH signature covers the exact reviewed files. A signed revoke wins.</li>
+    <li><strong>Lock box.</strong> Runs kept scripts against inbox files without internet. Results go to outbox.</li>
+  </ol>
+</div>

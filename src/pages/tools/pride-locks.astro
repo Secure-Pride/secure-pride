@@ -1,0 +1,73 @@
+---
+import PageShell from '../../layouts/PageShell.astro';
+import FiveRooms from '../../components/site/FiveRooms.astro';
+import { routeFor } from '../../lib/site/nav';
+import { GRADE_LABEL } from '../../lib/site/security-controls';
+import { COMMANDS } from '../../lib/site/pride-locks-commands';
+import '../../styles/site-pride-locks.css';
+
+const repository = 'https://github.com/Secure-Pride/secure-pride/blob/main/';
+const setup = [
+  { label: 'Linux only: make the results yours', code: COMMANDS.linux, note: 'Windows and Mac skip this step.' },
+  { label: 'Build the box', code: COMMANDS.build, note: '' },
+  { label: 'Check the box is locked', code: COMMANDS.check, note: 'Every line should say PASS. If one says FAIL, stop.' },
+];
+const agentSteps = [
+  { label: 'Build the agent boxes', code: COMMANDS.agentBuild },
+  { label: 'Run the agent', code: COMMANDS.agentRun },
+  { label: 'Review the draft', code: COMMANDS.review },
+  { label: 'Sign the statement', code: COMMANDS.sign },
+  { label: 'Run the kept script', code: COMMANDS.run },
+  { label: 'List kept scripts', code: COMMANDS.list },
+  { label: 'Stop the gatekeeper', code: COMMANDS.agentDown },
+];
+const limits = [
+  ['Phishing report', 'Lists warning signs; cannot prove a message is safe.'],
+  ['Agent input', 'Anything in task and whatever the agent writes can reach the AI provider. Use made-up examples.'],
+  ['Redaction', 'Finds patterns such as keys and card numbers, not private facts in plain words. Email addresses are optional.'],
+  ['Agent image', 'Claude Code is not ours to share. Build it locally; never publish the agent image.'],
+] as const;
+---
+<PageShell route={routeFor('/tools/')} path="/tools/pride-locks/" documentTitle="pride-locks — Secure Pride" description="Run reviewed scripts in locked boxes on your computer. Learn the limits, the review and the signed sign-off." eyebrow="Agent sandbox · Runs on your computer" heading="Let the agent work. Keep the key." lede="pride-locks runs AI-written tools in locked boxes on your own computer. A person signs for each new tool before it runs. Every stop is written down.">
+  <section class="section section--wide" aria-labelledby="get-title">
+    <div class="ledger ledger--two">
+      <div class="cell"><h2 class="section-title" id="get-title">What you get today</h2><span class="grade grade--verified">{GRADE_LABEL.verified}</span>
+        <div class="k-prose"><ul>
+          <li>The box: no network, read-only system files, no admin powers, and limits on memory, CPU and processes. Checks its settings and refuses to run if they fail.</li>
+          <li>phish-check: reads saved emails and reports warning signs.</li>
+          <li>Review: tests scripts, checks for network code and secrets, runs twice, and fingerprints each file.</li>
+          <li>Optional agent mode: Claude Code writes drafts in its own box.</li>
+        </ul></div><div class="actions"><a class="k-button k-button--opal" href="#setup">Set it up in four steps</a></div>
+      </div>
+      <div class="cell"><h3 class="cell__label">Before you use it</h3><div class="k-prose"><ul>{limits.map(([,detail]) => <li>{detail}</li>)}</ul></div></div>
+    </div>
+  </section>
+  <section class="section section--wide" aria-labelledby="rooms-title"><h2 class="section-title" id="rooms-title">How it works: the five rooms</h2><span class="grade grade--verified">{GRADE_LABEL.verified}</span><FiveRooms /></section>
+  <section class="section" id="setup" aria-labelledby="setup-title"><h2 class="section-title" id="setup-title">Set it up</h2><div class="k-prose"><p>Install Docker with Docker Compose (the tools that build and run the box).</p><ol>
+    <li>Download the repository and open a terminal in <code>packages/pride-locks</code>. <a class="k-link" href={repository+'packages/pride-locks/README.md'}>Read the setup instructions</a>.</li>
+    {setup.map(({label,code,note}) => <li><figure class="locks-command" data-lock-command><figcaption>{label}<button type="button" hidden aria-label={'Copy the '+label.toLowerCase()+' command'}>Copy</button></figcaption><pre tabindex="0"><code>{code}</code></pre><p role="status" aria-live="polite"></p></figure>{note && <p>{note}</p>}</li>)}
+  </ol><pre class="locks-journal">Expected result: every line should say PASS.</pre></div></section>
+  <section class="section" aria-labelledby="phish-title"><h2 class="section-title" id="phish-title">Your first job: check emails for phishing</h2><span class="grade grade--verified">{GRADE_LABEL.verified}</span><div class="k-prose"><ol><li>Save suspicious messages as .eml files.</li><li>Put them in the inbox folder.</li><li>Run the check and read <code>outbox/phish-check/report.md</code>.
+  <figure class="locks-command" data-lock-command><figcaption>Run phish-check<button type="button" hidden aria-label="Copy the phishing check command">Copy</button></figcaption><pre tabindex="0"><code>{COMMANDS.phish}</code></pre><p role="status" aria-live="polite"></p></figure></li></ol>
+  <p>Made-up report examples:</p><ul><li>invoice-example.eml — likely phishing</li><li>notice-example.eml — suspicious</li><li>hello-example.eml — no warning signs found</li></ul><p>The report lists warning signs. It cannot prove a message is safe.</p></div></section>
+  <section class="section" aria-labelledby="agent-title"><h2 class="section-title" id="agent-title">When the agent writes a tool</h2><span class="grade grade--verified">{GRADE_LABEL.verified}</span><div class="k-prose"><ol><li>Describe a made-up job in <code>task/TASK.md</code>.</li><li>Draft: follow the README to set up agent mode and its key. The gatekeeper holds the key.</li><li>Review: inspect the review sheet and tick the person's checklist. SHA-256 is a fingerprint of each file.</li><li>Sign for the exact files with your SSH key (your signing credential). Replace NAME with the draft name. A signed revoke wins.</li><li>Run the kept script. Built-in scripts do not need a sign-off.</li></ol>
+  <p>Made-up review rows:</p><ul><li>Network code — PASS</li><li>Same result twice — FAIL (stop; review again)</li></ul><p>List verdicts: may run; won't run: not signed; changed; revoked.</p>
+  {agentSteps.map(({label,code}) => <figure class="locks-command" data-lock-command><figcaption>{label}<button type="button" hidden aria-label={'Copy the '+label.toLowerCase()+' command'}>Copy</button></figcaption><pre tabindex="0"><code>{code}</code></pre><p role="status" aria-live="polite"></p></figure>)}</div></section>
+  <section class="section locks-plate surface-charcoal" aria-labelledby="journal-title"><h2 class="section-title" id="journal-title">Every stop is written down.</h2><span class="grade grade--verified">{GRADE_LABEL.verified}</span><p>When a job reaches a limit, everything stops and the reason is written down. Read it before you raise a limit. It usually caught something real.</p><p>Made-up journal entry:</p><pre class="locks-journal">{JSON.stringify({ts:'2026-01-01T00:00:00Z',kind:'breaker',detail:'Call limit reached'})}</pre></section>
+  <section class="section section--wide" aria-labelledby="limits-title"><h2 class="section-title" id="limits-title">What it can't do</h2><table class="matrix matrix--compact"><thead><tr><th scope="col">Boundary</th><th scope="col">Limit</th><th scope="col">Grade</th></tr></thead><tbody>{limits.map(([name, detail]) => <tr><th scope="row">{name}</th><td data-label="Limit">{detail}</td><td data-label="Grade"><span class="grade grade--verified">{GRADE_LABEL.verified}</span></td></tr>)}</tbody></table></section>
+  <section class="section" aria-labelledby="inspect-title"><h2 class="section-title" id="inspect-title">Inspect it. Run it. Know the boundary.</h2><div class="k-prose"><ul><li><a class="k-link" href={repository+'packages/pride-locks/README.md'}>Package README</a></li>{[18,19,20,21,23].map(n => <li><a class="k-link" href={repository+'docs/decisions/DECISION-0'+n+'.md'}>Decision {n}</a></li>)}<li><a class="k-link" href={repository+'packages/pride-locks/tests/box-invariants.sh'}>Box tests</a></li><li><a class="k-link" href={repository+'packages/pride-locks/tests/agent-invariants.sh'}>Agent tests</a></li></ul></div></section>
+  <section class="section" aria-labelledby="next-title"><h2 class="section-title" id="next-title">What comes next</h2><div class="k-prose"><p><span class="grade grade--gap">{GRADE_LABEL.gap}</span> Ready-made signed box image. The release workflow is in the repository; publication and signature verification are not confirmed.</p><p><span class="grade grade--gap">{GRADE_LABEL.gap}</span> Tiers for what scripts may touch beyond their folders.</p></div></section>
+</PageShell>
+<script>
+  for (const figure of document.querySelectorAll<HTMLElement>('[data-lock-command]')) {
+    const button = figure.querySelector('button');
+    const code = figure.querySelector('code');
+    const notice = figure.querySelector('[role="status"]');
+    if (!button || !code || !notice) continue;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(code.textContent ?? ''); notice.textContent = 'Copied.'; }
+      catch { notice.textContent = 'Copy was blocked. Select the command and copy it by hand.'; }
+    });
+  }
+</script>

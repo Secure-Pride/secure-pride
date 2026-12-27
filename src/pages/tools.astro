@@ -17,7 +17,7 @@ const route = routeFor('/tools/');
 <PageShell
   route={route}
   documentTitle="Tools — Secure Pride"
-  description="Two tools with their limits stated: a manual text check for known prompt-injection, credential, and personal-data patterns, and a guided path to per-device Wi-Fi certificates."
+  description="Bounded tools with their limits stated: a manual text check, a guided path to per-device Wi-Fi certificates, and locked boxes for local jobs."
   eyebrow="Available today"
   heading="Bounded tools. Limits on the record."
 >
@@ -129,6 +129,13 @@ const route = routeFor('/tools/');
           <a class="k-link" href={LAB_RECORD}>Read the lab record →</a>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="section section--wide" aria-labelledby="pride-locks-title">
+    <div class="ledger ledger--two">
+      <div class="cell"><span class="cell__label">Available · Runs on your computer</span><h2 class="section-title" id="pride-locks-title">pride-locks</h2><div class="k-prose"><p>Run reviewed scripts in locked boxes on your computer. A person signs for the exact files of each script the agent writes.</p></div><div class="actions"><a class="k-button k-button--opal" href="/tools/pride-locks/">See how it works</a></div></div>
+      <div class="cell"><h3 class="cell__label">Before you use it</h3><div class="k-prose"><ul><li>Needs Docker with Docker Compose.</li><li>The job box needs no internet once built.</li><li>Agent mode is optional and needs an AI key and internet access for the gatekeeper.</li></ul></div></div>
     </div>
   </section>
 
