@@ -48,7 +48,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: The tag must point at main and match the README's version
+      - name: The tag must point at main and match the README and changelog
         if: env.PUBLISH == 'true'
         env:
           TAG: ${{ github.ref_name }}
@@ -56,9 +56,7 @@ jobs:
           git fetch --quiet origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "::error::$TAG is not on main"; exit 1; }
-          version="${TAG#pride-locks-v}"
-          grep -q "Version ${version}," README.md \
-            || { echo "::error::README.md does not say Version ${version}"; exit 1; }
+          tools/version-check.sh "${TAG#pride-locks-v}"
 
       - name: Controller, gatekeeper and kintsugi tests (host)
         run: python3 -I -m unittest discover -s tests -t tests -v
