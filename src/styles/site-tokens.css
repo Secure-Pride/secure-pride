@@ -59,6 +59,7 @@
   --gem-amethyst: var(--sp-gem-amethyst);
   --gem-lapis: var(--sp-neon-blue);
   --gem-amber: var(--sp-neon-orange);
+  --gem-citrine: var(--sp-gem-citrine);
 
   /* ── Type ─────────────────────────────────────────────────── */
   --font-statement: "Shippori Mincho B1", "Hiragino Mincho ProN", "Yu Mincho", Georgia, serif;
@@ -117,4 +118,9 @@
   --gem: var(--gem-amber);
   --gem-on-light: color-mix(in srgb, var(--gem-amber) 55%, var(--charcoal));
   --gem-on-dark: var(--gem-amber);
+}
+[data-gem="citrine"] {
+  --gem: var(--gem-citrine);
+  --gem-on-light: color-mix(in srgb, var(--gem-citrine) 50%, var(--charcoal));
+  --gem-on-dark: var(--gem-citrine);
 }

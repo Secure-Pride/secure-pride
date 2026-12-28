@@ -50,6 +50,17 @@ You don't need a security engineer, an AI account or any internet access once th
 
 You can skip step 3 and download the box Secure Pride built and signed. Agent mode still needs step 3, because the agent box is never published.
 
+**The quick way, on Mac or Linux.** Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), then run this one command in `packages/pride-locks`:
+
+```bash
+tools/start.sh
+```
+
+It checks your tools, checks the signature, downloads the box by the fingerprint it checked, and runs the lock checks. It never skips the signature check. At the end it prints one `export` line to paste, so the commands below use the box you checked. If a step fails, it stops and says what to do.
+
+**Step by step, or on Windows:**
+
+
 1. **Check the signature.** Install [cosign](https://docs.sigstore.dev/cosign/system_config/installation/), then run:
 
    ```bash
@@ -68,6 +79,14 @@ You can skip step 3 and download the box Secure Pride built and signed. Agent mo
 
    On Windows PowerShell, use `$env:PRIDE_LOCKS_IMAGE = "ghcr.io/secure-pride/pride-locks:0.1.0"` for the second line.
 3. **Check the box is locked**, as in step 4 above. Run every command below in the same terminal, so compose keeps using the downloaded box.
+
+**Don't build in this terminal.** While `PRIDE_LOCKS_IMAGE` is set, `docker compose build` and `docker compose --profile agent build` build the box from your copy of the folder and save it under the published name. Your computer then holds your own build, not the signed one, and nothing tells you. To build, for example for agent mode, open a new terminal, or clear the setting first:
+
+```bash
+unset PRIDE_LOCKS_IMAGE
+```
+
+On Windows PowerShell, use `Remove-Item Env:PRIDE_LOCKS_IMAGE`. If you built by mistake, run the `docker pull` line in step 2 again. It replaces your build with the signed box.
 
 ## Check emails for phishing
 
@@ -130,7 +149,7 @@ The agent writes a new script for you. It never runs your real files. You review
    chmod 600 secrets/model_api_key
    ```
 
-2. **Build the agent's boxes.** This downloads Claude Code and checks its fingerprint.
+2. **Build the agent's boxes.** This downloads Claude Code and checks its fingerprint. If you set `PRIDE_LOCKS_IMAGE` to use the ready-made box, clear it first (see [Don't build in this terminal](#or-download-the-ready-made-box)).
 
    ```bash
    docker compose --profile agent build
@@ -215,6 +234,16 @@ Each slice builds on the one before and ships on its own.
 4. **Slice 3b (done):** keys, tokens and card numbers are taken out of what goes to the AI provider. Tiers for what a script may touch come once scripts can touch more than their own folders. Design ideas come from the praxis-aegis policy gateway.
 5. **Slice 4 (this one):** a published, signed box image, so organizations don't have to build the box themselves. See [Or download the ready-made box](#or-download-the-ready-made-box).
 
+## How pride-locks is built
+
+Every change aims for three things, in the founder's words: "zero friction adoption, security as a first class, and accessibility as design".
+
+- **Easy to adopt.** A small organization with no security engineer can set it up from this page alone. A step that needs expert help is a bug to fix.
+- **Security first.** A change that weakens a lock, the review or the sign-off doesn't ship, however convenient it would be. Every change runs the tests and the box checks in CI, and every release is scanned and signed.
+- **Accessible by design.** Plain words, one step at a time, commands you can copy, and output a screen reader can read. Web pages meet WCAG 2.1 AA.
+
+Each change gets a line in [CHANGELOG.md](CHANGELOG.md), and each release a version number that says how big the change is. The changelog explains the numbers.
+
 ## For maintainers
 
 - Controller: `lock/run.py`, with sign-off checks in `lock/signoff.py`. Standard library only; signatures are checked by OpenSSH's `ssh-keygen -Y verify` (namespace `pride-locks`).
@@ -223,5 +252,7 @@ Each slice builds on the one before and ships on its own.
 - Agent: Claude Code, pinned by version and sha512 in `agent/claude-pin.json` and fetched at build time by `agent/fetch_claude.py`. Its rules are in `agent/instructions.md`. Bump the pin by hand.
 - Scripts: `scripts/<name>/` with `manifest.json`, the script, its tests and sample inputs. In this version a script must be Python and declare `"network": false`.
 - Tests: `python3 -I -m unittest discover -s tests -t tests` (controller, sign-offs, gatekeeper, redaction, kintsugi; the OpenSSH tests are skipped where `ssh-keygen` is missing), `tests/box-invariants.sh` and `tests/agent-invariants.sh` (need Docker). CI runs all three, plus blocking image scans of the box and the gatekeeper: `.github/workflows/pride-locks.yml`.
-- CI never pushes an image. Releases come from `.github/workflows/pride-locks-release.yml`, run by a tag `pride-locks-vX.Y.Z` on `main`. It reruns the tests and the box checks, scans the image, then pushes the box image to `ghcr.io/secure-pride/pride-locks` and signs it. Raise the version in the banner at the top of this README before tagging; the release refuses a tag that doesn't match. The agent image is never published.
+- Quick start: `tools/start.sh` (Bash 3.2 or newer, so it runs on a stock Mac). `tests/start-test.sh` tests it with stand-in `docker` and `cosign`, so CI needs no published image.
+- Versions: [semantic versioning](https://semver.org/spec/v2.0.0.html), explained at the top of `CHANGELOG.md`. Add a line under **Unreleased** in every pull request that changes what a user sees. `tools/version-check.sh` checks that the README's version has a changelog section; CI runs it on every pull request and the release runs it against the tag.
+- CI never pushes an image. Releases come from `.github/workflows/pride-locks-release.yml`, run by a tag `pride-locks-vX.Y.Z` on `main`. It reruns the tests and the box checks, scans the image, then pushes the box image to `ghcr.io/secure-pride/pride-locks` and signs it. To release, raise the version in the banner at the top of this README and move the **Unreleased** lines in `CHANGELOG.md` under that version, in one pull request. Then push a signed tag on the merged commit; the release refuses a tag that doesn't match. The agent image is never published.
 - Why: [DECISION-018](../../docs/decisions/DECISION-018.md) (the slices), [DECISION-019](../../docs/decisions/DECISION-019.md) (the agent and the gatekeeper), [DECISION-020](../../docs/decisions/DECISION-020.md) (signed sign-offs), [DECISION-021](../../docs/decisions/DECISION-021.md) (redaction) and [DECISION-023](../../docs/decisions/DECISION-023.md) (the published image).
