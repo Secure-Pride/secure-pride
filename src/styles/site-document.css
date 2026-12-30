@@ -1,0 +1,343 @@
+/* ═══════════════════════════════════════════════════════════════
+   Document Engine, inside the porcelain page shell (DECISION-025).
+   Same roles as the scanner: charcoal is the boundary plate, porcelain
+   is the working surface. The sheet (.docsheet) is what prints.
+
+   Contrast, computed with the WCAG formula from the token values
+   (scripts in the PR; not yet measured on the live page):
+     ink on glaze ............................ 16.50 : 1
+     ink-soft (lead, quotes) on glaze ......... 8.58 : 1
+     ink-muted (footer, domain) on glaze ...... 5.09 : 1
+     brass-mid (kicker, labels) on glaze ...... 5.30 : 1
+     garnet 90% (Don't) on its tint ........... 5.09 : 1
+     emerald 50% (Do) on its tint ............. 5.25 : 1
+     porcelain on charcoal (code, plate) ..... 14.98 : 1
+   Print is on white, where every pair above is higher.
+
+   Z-index: none. The controls row is not sticky, so nothing stacks.
+   ═══════════════════════════════════════════════════════════════ */
+
+.docengine {
+  color-scheme: light;
+  padding-bottom: clamp(64px, 9vw, 128px);
+}
+
+/* ── Boundary plate ────────────────────────────────────────── */
+.docengine-plate {
+  color-scheme: dark;
+  margin: 0 0 clamp(28px, 4vw, 48px);
+  padding: clamp(22px, 3vw, 36px);
+  background: var(--charcoal);
+  color: var(--porcelain);
+}
+.docengine-plate h2 {
+  margin: 0 0 12px;
+  font: 800 clamp(1.45rem, 2.2vw, 1.9rem)/1.2 var(--font-statement);
+  color: var(--porcelain);
+}
+.docengine-plate p {
+  max-width: 66ch;
+  margin: 0;
+  font: 400 1.04rem/1.7 var(--font-reading);
+  color: var(--porcelain-dim);
+}
+.docengine-plate p + p { margin-top: 14px; }
+
+/* ── Controls ──────────────────────────────────────────────── */
+.docengine-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 28px;
+}
+.docengine-controls .k-label { margin: 0 0 8px; }
+.docengine-controls__print { margin-left: auto; }
+
+.docengine-select,
+.docengine-input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--ink-muted);
+  border-radius: 2px;
+  background: var(--porcelain-glaze);
+  color: var(--ink);
+  font: 400 1rem/1.5 var(--font-reading);
+}
+.docengine-select { width: auto; min-width: 16rem; }
+.docengine-input--markdown {
+  min-height: 360px;
+  resize: vertical;
+  font: 400 0.92rem/1.6 var(--font-record);
+}
+.docengine-input--textarea { resize: vertical; }
+.docengine-input::placeholder { color: var(--ink-muted); }
+
+.docengine-toggle {
+  display: inline-flex;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+}
+.docengine-toggle__option {
+  min-height: 48px;
+  min-width: 48px;
+  padding: 0 18px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 600 0.92rem/1 var(--font-interface);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.docengine-toggle__option + .docengine-toggle__option { border-left: 1px solid var(--ink); }
+.docengine-toggle__option:hover { background: var(--porcelain-glaze); }
+.docengine-toggle__option[aria-pressed='true'] { background: var(--charcoal); color: var(--porcelain); }
+
+.docengine-hint {
+  max-width: 70ch;
+  margin: 14px 0 0;
+  font: 400 0.95rem/1.6 var(--font-reading);
+  color: var(--ink-soft);
+}
+.docengine-hint code {
+  padding: 1px 5px;
+  background: var(--porcelain-glaze);
+  border: 1px solid var(--porcelain-line);
+  font: 400 0.88em/1 var(--font-record);
+  color: var(--ink);
+}
+
+/* ── Editor and preview ────────────────────────────────────── */
+.docengine-work {
+  display: grid;
+  gap: clamp(24px, 3vw, 40px);
+  margin-top: clamp(28px, 4vw, 44px);
+  padding-top: clamp(28px, 4vw, 44px);
+  border-top: 1px solid var(--porcelain-line);
+}
+@media (min-width: 1100px) {
+  .docengine-work--both { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+}
+.docengine-editor .docengine-hint { margin: 0 0 8px; }
+.docengine-editor__field .k-label { margin: 20px 0 8px; }
+
+.docengine-preview {
+  padding: clamp(12px, 2vw, 28px);
+  background: color-mix(in srgb, var(--porcelain) 70%, var(--porcelain-line));
+  overflow-x: auto;
+}
+@media screen {
+  .docengine-preview--screen-hidden { display: none; }
+}
+
+/* ── The sheet ─────────────────────────────────────────────── */
+.docsheet {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 56px;
+  background: var(--porcelain-glaze);
+  color: var(--ink);
+  box-shadow: 0 1px 0 var(--porcelain-line), 0 8px 24px color-mix(in srgb, var(--charcoal) 10%, transparent);
+  font: 400 14px/1.7 var(--font-reading);
+  overflow-wrap: anywhere; /* a long URL or token must not run off the page */
+}
+.docsheet p { margin: 0 0 12px; }
+.docsheet ul,
+.docsheet ol { margin: 0 0 12px; padding-left: 22px; }
+.docsheet ul { list-style: disc; }
+.docsheet ol { list-style: decimal; }
+.docsheet li + li { margin-top: 4px; }
+.docsheet strong { font-weight: 700; }
+.docsheet code {
+  padding: 1px 4px;
+  background: var(--porcelain);
+  font: 400 0.9em/1 var(--font-record);
+  color: var(--ink);
+}
+
+.docsheet__masthead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  margin-bottom: 36px;
+  border-bottom: 1px solid var(--gold-1);
+}
+.docsheet__brand { display: inline-flex; align-items: center; gap: 10px; }
+.docsheet__wordmark {
+  font: 700 15px/1 var(--font-interface);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.docsheet__domain,
+.docsheet__footer {
+  font: 500 11px/1.4 var(--font-interface);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.docsheet__titleblock { margin-bottom: 28px; }
+.docsheet__kicker {
+  font: 600 11px/1.4 var(--font-interface);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--sp-brass-mid);
+}
+.docsheet .docsheet__title {
+  margin: 0;
+  font: 800 30px/1.15 var(--font-statement);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.docsheet .docsheet__subtitle { margin: 10px 0 0; color: var(--ink-soft); font-size: 15px; }
+/* A short gold seam: the kintsugi mark, drawn as a gradient hairline. */
+.docsheet__seam {
+  display: block;
+  width: 88px;
+  height: 3px;
+  margin-top: 16px;
+  background: linear-gradient(90deg, var(--gold-1), var(--gold-3) 55%, var(--gold-2));
+}
+
+.docsheet .docsheet__lead {
+  margin: 0 0 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--porcelain-line);
+  font-size: 15.5px;
+  line-height: 1.7;
+  color: var(--ink-soft);
+}
+
+.docsheet .docsheet__h1 { margin: 30px 0 10px; font: 800 22px/1.2 var(--font-statement); }
+.docsheet .docsheet__h2 {
+  margin: 26px 0 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--porcelain-line);
+  font: 800 18px/1.25 var(--font-statement);
+}
+.docsheet .docsheet__h3 { margin: 18px 0 6px; font: 600 14.5px/1.4 var(--font-reading); }
+
+.docsheet__quote {
+  margin: 14px 0;
+  padding-left: 16px;
+  border-left: 3px solid var(--gem-sapphire);
+  font-style: italic;
+  color: var(--ink-soft);
+}
+.docsheet__code {
+  margin: 12px 0;
+  padding: 14px 16px;
+  background: var(--charcoal);
+  color: var(--porcelain);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.docsheet__code code { padding: 0; background: none; color: inherit; font-size: 12.5px; line-height: 1.6; }
+.docsheet__rule { margin: 26px 0; border: 0; border-top: 1px solid var(--porcelain-line); }
+
+.docsheet__copy {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  background: var(--porcelain);
+  border-left: 3px solid var(--gold-1);
+}
+.docsheet .docsheet__copy-label {
+  margin: 0 0 4px;
+  font: 600 11px/1.4 var(--font-interface);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--sp-brass-mid);
+}
+.docsheet .docsheet__copy-text { margin: 0; }
+
+.docsheet__compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+.docsheet .docsheet__dont,
+.docsheet .docsheet__do { margin: 0; padding: 10px 12px; font-size: 13.5px; line-height: 1.55; }
+.docsheet__dont {
+  --verdict: color-mix(in srgb, var(--gem-garnet) 90%, var(--charcoal));
+  background: color-mix(in srgb, var(--gem-garnet) 8%, var(--porcelain-glaze));
+  border-left: 3px solid var(--verdict);
+  color: var(--verdict);
+}
+.docsheet__do {
+  --verdict: color-mix(in srgb, var(--gem-emerald) 50%, var(--charcoal));
+  background: color-mix(in srgb, var(--gem-emerald) 10%, var(--porcelain-glaze));
+  border-left: 3px solid var(--verdict);
+  color: var(--verdict);
+}
+.docsheet__verdict {
+  display: block;
+  margin-bottom: 3px;
+  font: 700 11px/1.4 var(--font-interface);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.docsheet__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 40px;
+  padding-top: 12px;
+  border-top: 1px solid var(--porcelain-line);
+}
+.docsheet__brand--small { gap: 8px; text-transform: none; letter-spacing: 0.02em; }
+
+@media (max-width: 640px) {
+  .docsheet { padding: 28px 20px; }
+  .docsheet__compare { grid-template-columns: 1fr; }
+  .docengine-controls__print { margin-left: 0; }
+}
+
+/* ── Print: only the sheet ─────────────────────────────────── */
+/* A named page, used only by the sheet, so printing any other site page
+   keeps the browser's own paper size and margins. */
+@page docsheet { size: letter; margin: 0.75in 0.75in 0.6in; }
+
+@media print {
+
+  body.site-body:has(.docengine),
+  .site:has(.docengine),
+  .site:has(.docengine) main { background: #fff; }
+
+  .site:has(.docengine) .site-header,
+  .site:has(.docengine) .site-footer,
+  .site:has(.docengine) .running-head,
+  .site:has(.docengine) .page-head,
+  .site:has(.docengine) .page-seam,
+  body:has(.docengine) .skip-to-content,
+  .docengine-plate,
+  .docengine-controls,
+  .docengine > .docengine-hint,
+  .docengine-editor { display: none !important; }
+
+  .site:has(.docengine) .wrap { max-width: none; padding: 0; }
+  .docengine { padding: 0; }
+  .docengine-work { display: block; margin: 0; padding: 0; border: 0; }
+  .docengine-preview,
+  .docengine-preview--screen-hidden { display: block; padding: 0; background: #fff; overflow: visible; }
+
+  .docsheet {
+    page: docsheet;
+    max-width: none;
+    padding: 0;
+    background: #fff;
+    box-shadow: none;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .docsheet :is(h3, h4, h5, pre, blockquote, .docsheet__copy, .docsheet__compare, .docsheet__titleblock) {
+    break-inside: avoid;
+  }
+  .docsheet :is(h3, h4, h5) { break-after: avoid; }
+}
