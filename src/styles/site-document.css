@@ -300,8 +300,11 @@
 }
 
 /* ── Print: only the sheet ─────────────────────────────────── */
+/* A named page, used only by the sheet, so printing any other site page
+   keeps the browser's own paper size and margins. */
+@page docsheet { size: letter; margin: 0.75in 0.75in 0.6in; }
+
 @media print {
-  @page { size: letter; margin: 0.75in 0.75in 0.6in; }
 
   body.site-body:has(.docengine),
   .site:has(.docengine),
@@ -325,6 +328,7 @@
   .docengine-preview--screen-hidden { display: block; padding: 0; background: #fff; overflow: visible; }
 
   .docsheet {
+    page: docsheet;
     max-width: none;
     padding: 0;
     background: #fff;

@@ -32,6 +32,14 @@ describe('parseMarkdown', () => {
     expect(blocks).toEqual([{ type: 'code', lang: 'sh', text: '# not a heading\n<b>x</b>' }]);
   });
 
+  it('closes a fence only on a matching run of backticks', () => {
+    expect(parseMarkdown('````md\n```\n# inside\n````\nafter')).toEqual([
+      { type: 'code', lang: 'md', text: '```\n# inside' },
+      { type: 'paragraph', text: 'after' },
+    ]);
+    expect(parseMarkdown('```\n```js\n```')).toEqual([{ type: 'code', lang: '', text: '```js' }]);
+  });
+
   it('keeps the text of an unclosed code fence', () => {
     expect(parseMarkdown('```\nleft open')).toEqual([{ type: 'code', lang: '', text: 'left open' }]);
   });

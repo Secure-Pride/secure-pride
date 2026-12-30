@@ -26,7 +26,8 @@ export type Block =
 
 export type Inline = { kind: 'text' | 'strong' | 'code'; text: string };
 
-const FENCE = /^```/;
+/** An opening fence: three or more backticks, then an optional language. */
+const FENCE_OPEN = /^(`{3,})(.*)$/;
 const RULE = /^(?:-{3,}|\*{3,})$/;
 const HEADING = /^(#{1,3})\s+(.+)$/;
 const BULLET = /^[-*•]\s+(.*)$/;
@@ -35,6 +36,14 @@ const COPY = /^\[([^\]]+)\]:\s*(.+)$/;
 const HEADING_TYPE = ['h1', 'h2', 'h3'] as const;
 const DONT_MARK = /^[✗✘]\s*/;
 const DO_MARK = /^[✓✔]\s*/;
+
+/** A line closes a code block only when it is a run of at least as many
+ *  backticks as opened it, with nothing after it but spaces. So ``` inside a
+ *  ```` block, or ```js inside a ``` block, stays as code. */
+function closesFence(line: string, fence: number): boolean {
+  const match = /^(`+)$/.exec(line);
+  return match !== null && match[1].length >= fence;
+}
 
 /** Parse a do / don't pair: "✗ left | ✓ right". Null when the line is not one. */
 function parseCompare(line: string): { dont: string; do: string } | null {
@@ -52,7 +61,7 @@ export function parseMarkdown(source: string): Block[] {
 
   let paragraph: string[] = [];
   let list: { ordered: boolean; items: string[] } | null = null;
-  let code: { lang: string; lines: string[] } | null = null;
+  let code: { fence: number; lang: string; lines: string[] } | null = null;
 
   const flush = (): void => {
     if (paragraph.length > 0) {
@@ -69,7 +78,7 @@ export function parseMarkdown(source: string): Block[] {
     const line = raw.trim();
 
     if (code) {
-      if (FENCE.test(line)) {
+      if (closesFence(line, code.fence)) {
         blocks.push({ type: 'code', text: code.lines.join('\n').replace(/\n+$/, ''), lang: code.lang });
         code = null;
       } else {
@@ -77,9 +86,10 @@ export function parseMarkdown(source: string): Block[] {
       }
       continue;
     }
-    if (FENCE.test(line)) {
+    const open = FENCE_OPEN.exec(line);
+    if (open) {
       flush();
-      code = { lang: line.slice(3).trim(), lines: [] };
+      code = { fence: open[1].length, lang: open[2].trim(), lines: [] };
       continue;
     }
     if (line === '') {
